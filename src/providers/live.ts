@@ -31,7 +31,7 @@ function modelMessages(history: Message[], provider: string): ModelMessage[] {
 
 export function liveProvider(config: Config, profile: string, env: NodeJS.ProcessEnv): Provider {
   if (!Object.hasOwn(config.models, profile)) throw new Error("Configure a model or select one with /model.");
-  const { model: modelId } = config.models[profile];
+  const { model: modelId, contextLimit } = config.models[profile];
   const providerId = profile.split("/")[0];
   const settings = config.providers[providerId];
   const keyEnv = settings.keyEnv ?? (settings.type === "openai-compatible" ? undefined : defaultKeys[settings.type]);
@@ -55,6 +55,7 @@ export function liveProvider(config: Config, profile: string, env: NodeJS.Proces
       const stream = streamText({
         model, system, messages: modelMessages(messages, profile), tools: toolSet,
         providerOptions, abortSignal: signal, maxRetries: 1, stopWhen: stepCountIs(1),
+        maxOutputTokens: Math.min(4_096, Math.floor(contextLimit / 4)),
       });
       for await (const part of stream.fullStream) {
         if (part.type === "text-delta") onText?.(part.text);
