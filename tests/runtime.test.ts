@@ -1,8 +1,8 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { main } from "../src/cli.js";
 import { Sessions } from "../src/sessions.js";
 import { loadConfig } from "../src/config.js";
@@ -55,11 +55,13 @@ test("runs the keyless CLI demo with approvals, actual test output, and a diff",
   input.end("Fix the failing test\ny\ny\ny\n/diff\n/quit\n");
   let fixture: string | undefined;
   try {
+    if (process.platform === "win32") vi.stubEnv("TEMP", tmpdir().toUpperCase());
     const env = { ...process.env, YAH_HOME: home };
     const exit = await main(["demo"], { input, output, error: output, env });
     fixture = terminal.match(/^Demo workspace: (.*)$/m)?.[1].trimEnd();
     expect(exit).toBe(0);
     expect(fixture).toBeTruthy();
+    expect(fixture).toBe(await realpath(fixture!));
     expect(terminal).toMatch(/Check exited with code 1/);
     expect(terminal).toMatch(/Check exited with code 0/);
     expect(terminal).toContain("+  return left + right;");
@@ -80,6 +82,7 @@ test("runs the keyless CLI demo with approvals, actual test output, and a diff",
       sessions.close();
     }
   } finally {
+    vi.unstubAllEnvs();
     if (fixture) await rm(fixture, { recursive: true, force: true });
     await rm(home, { recursive: true, force: true });
   }

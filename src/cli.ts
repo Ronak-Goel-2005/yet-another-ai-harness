@@ -268,8 +268,8 @@ export async function main(args: string[], io: IO): Promise<number> {
     if (mode === "run" && !values.prompt?.trim()) throw new Error("yah run requires --prompt <task>.");
     const config = await loadConfig(io.env);
     const directory = mode === "demo" ? await makeDemo() : io.cwd ?? process.cwd();
-    if (mode === "demo") io.output.write("Demo workspace: " + safeTerminal(directory) + "\n");
     const workspace = await Workspace.open(directory);
+    if (mode === "demo") io.output.write("Demo workspace: " + safeTerminal(workspace.root) + "\n");
     const sessions = new Sessions(join(config.home, "sessions.sqlite"));
     const runtime = { workspace, config, sessions, env: io.env };
     try {
