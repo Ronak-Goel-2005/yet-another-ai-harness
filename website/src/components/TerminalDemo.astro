@@ -5,16 +5,20 @@ const recordings: { id: string; label: string; title: string; frames: Frame[] }[
     id: "fix", label: "Fix a test", title: "yah demo",
     frames: [
       { at: 0, text: "yah> Fix the failing test", tone: "command", type: 490 },
-      { at: 620, text: "read_file completed", tone: "muted" },
-      { at: 850, text: "Command: node --test math.test.mjs", tone: "muted" },
+      { at: 610, text: "Command: node --test math.test.mjs", tone: "muted" },
+      { at: 840, text: "Approve? [y/N] y", tone: "command" },
       { at: 1150, text: "Check exited with code 1", tone: "remove" },
-      { at: 1510, text: "edit_file · math.mjs", tone: "muted" },
-      { at: 1670, text: "-  return left - right;", tone: "remove" },
-      { at: 1750, text: "+  return left + right;", tone: "add" },
-      { at: 2080, text: "Approve? [y/N] y", tone: "command", type: 330 },
-      { at: 2600, text: "Check exited with code 0", tone: "add" },
-      { at: 2920, text: "Fixed addition and verified the test passes." },
-      { at: 3180, text: "yah> /diff", tone: "command", type: 260 },
+      { at: 1570, text: "edit_file · math.mjs", tone: "muted" },
+      { at: 1720, text: "-  return left - right;", tone: "remove" },
+      { at: 1800, text: "+  return left + right;", tone: "add" },
+      { at: 2170, text: "Approve? [y/N] y", tone: "command" },
+      { at: 2500, text: "Command: node --test math.test.mjs", tone: "muted" },
+      { at: 2720, text: "Approve? [y/N] y", tone: "command" },
+      { at: 3100, text: "Check exited with code 0", tone: "add" },
+      { at: 3590, text: "yah> /diff", tone: "command", type: 260 },
+      { at: 3900, text: "Harness edits: math.mjs", tone: "muted" },
+      { at: 4000, text: "-  return left - right;", tone: "remove" },
+      { at: 4080, text: "+  return left + right;", tone: "add" },
     ],
   },
   {
@@ -42,7 +46,7 @@ const recordings: { id: string; label: string; title: string; frames: Frame[] }[
 ---
 <figure class="demo" data-terminal-demo>
   <figcaption class="demo-heading">
-    <span>Interactive demo</span>
+    <span>CLI walkthrough</span>
     <code data-recording-title>yah demo</code>
   </figcaption>
   <div class="demo-nav" data-demo-controls hidden>
@@ -142,14 +146,18 @@ const recordings: { id: string; label: string; title: string; frames: Frame[] }[
     transform-origin: left;
     transform: scaleX(var(--playback-progress, 0));
   }
-  .viewport { padding: 1rem clamp(.8rem, 2.5vw, 1.4rem) 1.2rem; min-block-size: 19rem; }
+  .viewport {
+    padding: 1rem clamp(.8rem, 2.5vw, 1.4rem) 1.2rem;
+    font-size: clamp(.875rem, 1.2vw, .95rem);
+    line-height: 1.58;
+    min-block-size: calc(2.2rem + 15lh);
+  }
   .viewport [hidden], .row[hidden] { display: none; }
   pre {
     margin: 0;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-    font-size: clamp(.875rem, 1.2vw, .95rem);
-    line-height: 1.58;
+    font-size: inherit;
   }
   .row { display: block; min-block-size: 1.58em; }
   .command { color: var(--terminal-accent); }
@@ -160,7 +168,9 @@ const recordings: { id: string; label: string; title: string; frames: Frame[] }[
     .demo-nav { gap: .25rem; }
     .examples { gap: .1rem; }
     .examples button { padding-inline: .45rem; font-size: .78rem; }
-    .viewport { min-block-size: 18.5rem; }
+  }
+  @media (max-width: 22rem) {
+    .viewport { min-block-size: calc(2.2rem + 17lh); }
   }
   .transcript:not([hidden]) {
     position: absolute;

@@ -8,8 +8,8 @@ export const archiveURL = releasesURL
   ? releasesURL + "/download/v" + revision + "/yet-another-harness-" + revision + ".tgz"
   : undefined;
 export const installCommand = archiveURL
-  ? 'npm install --global "' + archiveURL + '"'
-  : "pnpm install\npnpm build\nnode dist/cli.js demo";
+  ? 'npm install --global "' + archiveURL + '"\nyah demo'
+  : "pnpm install --frozen-lockfile\npnpm build\nnode dist/cli.js demo";
 
 export function sitePath(path: string) {
   return import.meta.env.BASE_URL.replace(/\/$/, "") + "/" + path.replace(/^\//, "");

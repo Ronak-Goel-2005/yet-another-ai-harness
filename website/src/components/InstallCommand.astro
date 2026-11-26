@@ -3,8 +3,8 @@ import { archiveURL, installCommand } from "../release";
 ---
 <div class="install">
   <div class="install-header">
-    <span>{archiveURL ? "Install from the release" : "From a source checkout"}</span>
-    <button type="button" aria-label="Copy setup command" hidden>Copy</button>
+    <span>{archiveURL ? "From a release" : "From the harness checkout"}</span>
+    <button type="button" aria-label="Copy setup commands" hidden>Copy</button>
   </div>
   <pre><code>{installCommand}</code></pre>
   <span class="feedback" role="status"></span>

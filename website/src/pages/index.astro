@@ -3,7 +3,7 @@ import "@fontsource-variable/space-grotesk/wght.css";
 import InstallCommand from "../components/InstallCommand.astro";
 import TerminalDemo from "../components/TerminalDemo.astro";
 import ThemeControl from "../components/ThemeControl.astro";
-import { releasesURL, revision, sitePath, sourceURL } from "../release";
+import { archiveURL, releasesURL, revision, sitePath, sourceURL } from "../release";
 import "../styles/theme.css";
 
 const topics = [
@@ -86,7 +86,7 @@ const topics = [
         </section>
         <aside class="get-started" aria-labelledby="start-title">
           <h2 id="start-title">Run it locally</h2>
-          <p>Start with a demo, then point the agent at your own Git repo.</p>
+          <p>Run the bug-fix demo without an API key. You’ll need Node.js 24+, Git, and {archiveURL ? "npm" : "pnpm"}.</p>
           <InstallCommand />
           <a class="primary" href={sitePath("docs/quickstart/")}>
             Read the quickstart
