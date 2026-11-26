@@ -116,25 +116,48 @@ From source, replace `yah` with `node <absolute-harness-checkout>/dist/cli.js`. 
 
 ## Architecture
 
+The harness runs as one local CLI process. Its main loop is small: call a model, handle the requested tools, and return their results to the model. The work around that loop keeps provider state, permissions, and local side effects consistent.
+
 ```mermaid
-flowchart LR
-    CLI["Terminal or one-shot CLI"] --> Agent["Agent loop"]
-    Context["System prompt and repository context"] --> Agent
-    Agent <--> Model["Provider adapter"]
-    Agent --> Policy["Tool validation and permissions"]
-    Policy --> Tools["Workspace, shell, skills, and MCP"]
-    Tools --> Agent
-    Agent --> History["Local SQLite sessions"]
+flowchart TB
+    Input["Interactive terminal / one-shot invocation"]
+    subgraph Local["Local CLI process"]
+        Run["Select repository, model, and permission profile"]
+        History[("SQLite: turns, approvals, profile, summaries")]
+        Context["Assemble instructions, history, and eligible tools"]
+        Loop["Stream a model step; run bounded tool loop"]
+        Adapter["Translate messages, tool calls, and results"]
+        Policy{"Allow, ask, or deny?"}
+        Preparation["Validate inputs and prepare the action"]
+        Tools["Execute the validated action"]
+        Run --> Context --> Loop
+        Run <--> History
+        Context <--> History
+        Loop <--> Adapter
+        Loop --> Policy
+        Policy -->|Eligible tool| Preparation
+        Policy -->|Denied result| Loop
+        Preparation -->|Allowed or approved| Tools
+        Preparation -->|Invalid or denied result| Loop
+        Tools -->|Tool result| Loop
+        Loop -->|Persist messages and outcomes| History
+    end
+    Input --> Run
+    Preparation -.->|Approval prompt when required| Input
+    Adapter <--> API["Selected model API"]
+    Tools --> Git["Working tree and Git"]
+    Tools --> Shell["Host shell subprocess"]
+    Tools <--> MCP["Configured MCP servers"]
 ```
 
-| Area | Responsibility |
-| --- | --- |
-| [Agent runtime](src/agent.ts) | Stream one model step, execute validated tool calls, feed results back, and enforce cancellation and run limits. |
-| [Prompt and context](src/prompt.ts) | Assemble the system prompt and scoped task context. Compact completed turns for the active model. |
-| [Provider adapters](src/providers/) | Translate neutral messages and tool calls into provider requests. Keep provider-specific continuation data scoped to its originating model profile. |
-| [Permissions and tools](src/permissions.ts) | Decide whether each tool is allowed, denied, or needs approval. [Workspace tools](src/tools/) handle file operations, Git review, and host commands. |
-| [Session storage](src/sessions.ts) | Persist messages, approvals, selected profiles, and compaction summaries. Record interrupted actions without re-executing them on resume. |
-| [Website](website/) | Static landing page and searchable documentation using Astro and Starlight. |
+### What happens in one turn
+
+1. The [CLI](src/cli.ts) resolves the Git working tree and loads the model and permission profile. [Prompt assembly](src/prompt.ts) combines the system prompt, applicable repository context, history, and tool definitions. Compaction summarizes eligible older turns for the model while SQLite keeps the full transcript.
+2. The [agent](src/agent.ts) requests one streamed step through a [provider adapter](src/providers/live.ts). The app keeps canonical messages and tool results in a provider-neutral format. The adapter reuses provider-specific continuation data only for the profile that produced it.
+3. The [permission policy](src/permissions.ts) evaluates each complete tool call. If allowed or approved, the [tools](src/tools/) validate inputs and recheck workspace paths before side effects. A denied or failed tool returns a result to the loop. Commands execute in a host subprocess, and [MCP](src/integrations/mcp.ts) calls go to explicitly configured servers.
+4. The loop streams results until the model finishes or a limit, error, or cancellation stops it. [Session storage](src/sessions.ts) records history and approval decisions. When a session resumes, unresolved calls are represented as interrupted results so the runner can continue without replaying their side effects.
+
+The [website](website/) is a separate static Astro/Starlight build for installation and documentation. It does not participate in model requests or have access to local sessions.
 
 ## Development and verification
 
