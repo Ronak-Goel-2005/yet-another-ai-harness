@@ -1,0 +1,70 @@
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PassThrough } from "node:stream";
+import { expect, test } from "vitest";
+import { main } from "../src/cli.js";
+import { Sessions } from "../src/sessions.js";
+import { loadConfig } from "../src/config.js";
+import { runCommand } from "../src/tools/command.js";
+
+test("resumes a saved session with completed history and an interrupted tool outcome", () => {
+  const sessions = new Sessions(":memory:");
+  const session = sessions.create("repo", "scripted/demo");
+  sessions.begin(session.id);
+  sessions.append(session.id, { role: "user", text: "Task" });
+  sessions.append(session.id, { role: "assistant", text: "", calls: [{ id: "1", name: "edit", input: {} }] });
+  expect(sessions.history(session.id).at(-1)).toMatchObject({ role: "tool", result: { ok: false } });
+  expect(sessions.open(session.id, "other")).toBeUndefined();
+  sessions.close();
+});
+
+test("keeps provider credentials in environment configuration and supports named compatible profiles", async () => {
+  const home = await mkdtemp(join(tmpdir(), "yah-config-"));
+  try {
+    const { writeFile } = await import("node:fs/promises");
+    await writeFile(join(home, "config.json"), JSON.stringify({
+      defaultModel: "local/example",
+      providers: { local: { type: "openai-compatible", baseURL: "http://127.0.0.1:11434/v1" } },
+      models: { "local/example": { model: "example", contextLimit: 8000 } },
+    }));
+    const config = await loadConfig({ YAH_HOME: home });
+    expect(config.defaultModel).toBe("local/example");
+    expect(config.providers.local).toMatchObject({ type: "openai-compatible" });
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("captures child exit status and omits configured secrets", async () => {
+  const signal = new AbortController().signal;
+  const script = 'process.stdout.write(String(process.env.YAH_TEST_SECRET));process.exit(7)';
+  const command = process.platform === "win32"
+    ? "& '" + process.execPath + "' -e '" + script + "'"
+    : "'" + process.execPath + "' -e '" + script + "'";
+  const result = await runCommand(command, process.cwd(), { ...process.env, YAH_TEST_SECRET: "secret" }, ["YAH_TEST_SECRET"], signal);
+  expect(result).toMatchObject({ status: "exited", exitCode: 7, output: "undefined" });
+});
+
+test("runs the keyless CLI demo with approvals, actual test output, and a diff", async () => {
+  const home = await mkdtemp(join(tmpdir(), "yah-cli-"));
+  const input = new PassThrough();
+  const output = new PassThrough();
+  let terminal = "";
+  output.on("data", (chunk) => { terminal += String(chunk); });
+  input.end("Fix the failing test\ny\ny\ny\n/diff\n/quit\n");
+  let fixture: string | undefined;
+  try {
+    const exit = await main(["demo"], { input, output, error: output, env: { ...process.env, YAH_HOME: home } });
+    fixture = terminal.match(/^Demo workspace: (.*)$/m)?.[1].trimEnd();
+    expect(exit).toBe(0);
+    expect(fixture).toBeTruthy();
+    expect(terminal).toMatch(/Check exited with code 1/);
+    expect(terminal).toMatch(/Check exited with code 0/);
+    expect(terminal).toContain("+  return left + right;");
+    expect(await readFile(join(fixture!, "math.mjs"), "utf8")).toContain("left + right");
+  } finally {
+    if (fixture) await rm(fixture, { recursive: true, force: true });
+    await rm(home, { recursive: true, force: true });
+  }
+}, 30_000);
