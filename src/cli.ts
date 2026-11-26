@@ -9,6 +9,8 @@ import { commandHelp, parseCommand } from "./commands.js";
 import { loadConfig } from "./config.js";
 import type { Config } from "./config.js";
 import { demoProvider, makeDemo } from "./demo/fixture.js";
+import { McpConnections } from "./integrations/mcp.js";
+import { discoverSkills } from "./integrations/skills.js";
 import { profiles } from "./permissions.js";
 import type { Policy, Profile } from "./permissions.js";
 import { compactContext, repositoryContext, systemPrompt } from "./prompt.js";
@@ -56,21 +58,26 @@ function checkLabel(check: CommandResult): string {
 
 async function execute(
   runtime: Runtime, session: Session, prompt: string, policy: Policy, signal: AbortSignal,
-  options: { terminal?: Terminal; tools?: Tools } = {},
+  options: { terminal?: Terminal; mcp?: McpConnections } = {},
 ) {
   const provider = providerFor(runtime, session.model);
   const { workspace, sessions } = runtime;
   const history = sessions.history(session.id);
   const start = history.length;
   const system = systemPrompt(workspace, policy);
-  const tools = { ...localTools(workspace, runtime.config, runtime.env), ...options.tools };
+  const skills = await discoverSkills(workspace);
+  const tools: Tools = localTools(workspace, runtime.config, runtime.env);
+  if (skills.tool) tools.load_skill = skills.tool;
+  if (options.mcp && policy.profile !== "read-only" && policy.profile !== "one-shot") {
+    Object.assign(tools, await options.mcp.tools(signal));
+  }
   const { terminal } = options;
   let streaming = false;
   sessions.begin(session.id);
   try {
     const turn = await runTurn({
       provider, system, history, tools, policy, signal,
-      prompt: await repositoryContext(workspace, prompt),
+      prompt: await repositoryContext(workspace, prompt, skills.catalog),
       modelContext: (messages, abort) => compactContext(sessions, session.id, messages, provider, system,
         session.model === scripted ? 32_000 : runtime.config.models[session.model!].contextLimit, abort),
       onText: (delta) => {
@@ -108,6 +115,7 @@ async function interactive(runtime: Runtime, io: IO, model?: string): Promise<nu
   let session = sessions.create(workspace.root, model ?? runtime.config.defaultModel);
   let active: AbortController | undefined;
   const terminal = new Terminal(io.input, io.output);
+  const mcp = new McpConnections(runtime.config.mcp, runtime.env, workspace.root);
   terminal.onInterrupt = () => {
     if (active) active.abort();
     else terminal.write("\n");
@@ -116,7 +124,7 @@ async function interactive(runtime: Runtime, io: IO, model?: string): Promise<nu
   const run = async (prompt: string) => {
     active = new AbortController();
     try {
-      const outcome = await execute(runtime, session, prompt, { profile: session.profile }, active.signal, { terminal });
+      const outcome = await execute(runtime, session, prompt, { profile: session.profile }, active.signal, { terminal, mcp });
       if (outcome.reason !== "completed") terminal.write(outcome.reason + ": " + (outcome.message ?? "Run ended.") + "\n");
     } finally {
       active = undefined;
@@ -156,6 +164,7 @@ async function interactive(runtime: Runtime, io: IO, model?: string): Promise<nu
               if (!profiles.includes(requested as Profile)) throw new Error("Use read-only, ask, or auto-edit.");
               session.profile = requested as Profile;
               sessions.update(session);
+              if (session.profile === "read-only") await mcp.close();
             }
             const edit = session.profile === "read-only" ? "deny" : session.profile === "ask" ? "ask" : "allow";
             const external = session.profile === "read-only" ? "deny" : "ask";
@@ -180,6 +189,7 @@ async function interactive(runtime: Runtime, io: IO, model?: string): Promise<nu
               const selected = sessions.open(argument, workspace.root);
               if (!selected) throw new Error("Session was not found in this workspace.");
               session = selected;
+              if (session.profile === "read-only") await mcp.close();
               terminal.write("Resumed: " + session.id + " (" + session.profile + ")\n");
               const last = sessions.history(session.id).findLast((message) => message.role === "assistant" && message.text);
               if (last?.role === "assistant") terminal.write(last.text + "\n");
@@ -205,8 +215,7 @@ async function interactive(runtime: Runtime, io: IO, model?: string): Promise<nu
             break;
           }
           case "mcp":
-            terminal.write(Object.keys(runtime.config.mcp).map((server) => server + " (configured)").join("\n") || "No MCP servers configured.");
-            terminal.write("\n");
+            terminal.write(mcp.status() + "\n");
             break;
           default:
             terminal.write("Unknown command /" + verb + ". Type /help.\n");
@@ -217,6 +226,7 @@ async function interactive(runtime: Runtime, io: IO, model?: string): Promise<nu
     }
   } finally {
     terminal.close();
+    await mcp.close();
   }
 }
 
