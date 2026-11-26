@@ -62,7 +62,9 @@ export function liveProvider(config: Config, profile: string, env: NodeJS.Proces
       }
       const calls = (await stream.toolCalls).map((part) => ({ id: part.toolCallId, name: part.toolName, input: part.input }));
       const data = (await stream.response).messages.filter((message) => message.role === "assistant");
-      return { text: await stream.text, calls, continuation: { provider: profile, data } };
+      const usage = await stream.usage;
+      return { text: await stream.text, calls, continuation: { provider: profile, data },
+        usage: { input: usage.inputTokens, output: usage.outputTokens } };
     },
     async summarize(system, prompt, signal) {
       const result = await generateText({ model, system, prompt, abortSignal: signal, providerOptions, maxOutputTokens: 1_000 });

@@ -17,6 +17,11 @@ export function systemPrompt(workspace: Workspace, policy: Policy): string {
   if (policy.profile === "one-shot") {
     rules.push("Workspace edits: " + (policy.allowEdits ? "allowed" : "blocked"));
     rules.push("Permitted named checks: " + ([...policy.checks].join(", ") || "none"));
+  } else if (policy.profile === "read-only") {
+    rules.push("Inspect and plan. Edits, commands, and MCP calls are blocked.");
+  } else {
+    rules.push("Shell and MCP calls require approval. Workspace edits are "
+      + (policy.profile === "ask" ? "previewed for approval." : "allowed after path and input validation."));
   }
   return rules.join("\n");
 }

@@ -50,7 +50,9 @@ export function localTools(workspace: Workspace, config: Config, env: NodeJS.Pro
   });
   const command = (shell: string, cwd: string): PreparedTool => ({
     preview: "Directory: " + cwd + "\nCommand: " + shell,
-    execute: (signal) => runCommand(shell, cwd, env, credentialNames(config), signal),
+    execute: async (signal) => ({
+      ...await runCommand(shell, cwd, env, credentialNames(config), signal), command: shell, directory: cwd,
+    }),
   });
   return {
     list_files: read("List up to 2000 visible workspace files.", z.object({}), async () => (await workspace.list()).slice(0, 2000)),

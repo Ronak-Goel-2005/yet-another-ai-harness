@@ -55,7 +55,8 @@ test("runs the keyless CLI demo with approvals, actual test output, and a diff",
   input.end("Fix the failing test\ny\ny\ny\n/diff\n/quit\n");
   let fixture: string | undefined;
   try {
-    const exit = await main(["demo"], { input, output, error: output, env: { ...process.env, YAH_HOME: home } });
+    const env = { ...process.env, YAH_HOME: home };
+    const exit = await main(["demo"], { input, output, error: output, env });
     fixture = terminal.match(/^Demo workspace: (.*)$/m)?.[1].trimEnd();
     expect(exit).toBe(0);
     expect(fixture).toBeTruthy();
@@ -63,6 +64,21 @@ test("runs the keyless CLI demo with approvals, actual test output, and a diff",
     expect(terminal).toMatch(/Check exited with code 0/);
     expect(terminal).toContain("+  return left + right;");
     expect(await readFile(join(fixture!, "math.mjs"), "utf8")).toContain("left + right");
+    const sessions = new Sessions(join(home, "sessions.sqlite"));
+    try {
+      const [session] = sessions.list(fixture!);
+      expect(sessions.approvals(session.id).map(({ allowed }) => allowed)).toEqual([true, true, true]);
+      sessions.append(session.id, { role: "tool", id: "edited-after-check", name: "edit_file",
+        result: { ok: true, value: { path: "math.mjs" } } });
+      terminal = "";
+      const resume = new PassThrough();
+      resume.end("/resume " + session.id + "\n/status\n/quit\n");
+      await main([], { input: resume, output, error: output, env, cwd: fixture });
+      expect(terminal).toContain("Resumed:");
+      expect(terminal).toContain("before later edits");
+    } finally {
+      sessions.close();
+    }
   } finally {
     if (fixture) await rm(fixture, { recursive: true, force: true });
     await rm(home, { recursive: true, force: true });

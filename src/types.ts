@@ -2,7 +2,7 @@ export type ToolCall = { id: string; name: string; input: unknown };
 export type ToolResult = { ok: true; value: unknown } | { ok: false; error: string };
 export type Message =
   | { role: "user"; text: string }
-  | { role: "assistant"; text: string; calls: ToolCall[]; continuation?: { provider: string; data: unknown } }
+  | { role: "assistant"; text: string; calls: ToolCall[]; continuation?: { provider: string; data: unknown }; usage?: { input?: number; output?: number } }
   | { role: "tool"; id: string; name: string; result: ToolResult };
 
 export type ToolDefinition = { description: string; schema: Record<string, unknown> };

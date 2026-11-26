@@ -21,6 +21,7 @@ export class Sessions {
     this.db = new DatabaseSync(file);
     this.db.exec("PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL");
     this.db.exec("CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, root TEXT NOT NULL, model TEXT, profile TEXT NOT NULL, created TEXT NOT NULL, pid INTEGER, summary TEXT, compacted_count INTEGER NOT NULL DEFAULT 0); CREATE TABLE IF NOT EXISTS messages (sequence INTEGER PRIMARY KEY, session TEXT NOT NULL REFERENCES sessions(id), body TEXT NOT NULL); CREATE INDEX IF NOT EXISTS messages_session ON messages(session, sequence);");
+    this.db.exec("CREATE TABLE IF NOT EXISTS approvals (sequence INTEGER PRIMARY KEY, session TEXT NOT NULL REFERENCES sessions(id), tool TEXT NOT NULL, allowed INTEGER NOT NULL, created TEXT NOT NULL)");
   }
 
   create(root: string, model?: string): Session {
@@ -62,6 +63,16 @@ export class Sessions {
 
   append(id: string, message: Message): void {
     this.db.prepare("INSERT INTO messages (session, body) VALUES (?, ?)").run(id, JSON.stringify(message));
+  }
+
+  recordApproval(id: string, tool: string, allowed: boolean): void {
+    this.db.prepare("INSERT INTO approvals (session, tool, allowed, created) VALUES (?, ?, ?, ?)")
+      .run(id, tool, allowed ? 1 : 0, new Date().toISOString());
+  }
+
+  approvals(id: string): { tool: string; allowed: boolean; created: string }[] {
+    return this.db.prepare("SELECT tool, allowed, created FROM approvals WHERE session=? ORDER BY sequence").all(id)
+      .map((row) => ({ tool: String(row.tool), allowed: row.allowed === 1, created: String(row.created) }));
   }
 
   history(id: string): Message[] {

@@ -38,16 +38,23 @@ function providerFor(runtime: Runtime, model: string | null) {
   return liveProvider(runtime.config, model, runtime.env);
 }
 
-function checks(messages: Message[]): CommandResult[] {
-  return messages.flatMap((message) => {
+function isEdit(message: Message): message is Extract<Message, { role: "tool" }> {
+  return message.role === "tool" && message.result.ok && ["edit_file", "create_file", "delete_file"].includes(message.name);
+}
+
+type RecordedCheck = CommandResult & { command?: string; directory?: string; historical: boolean };
+
+function checks(messages: Message[]): RecordedCheck[] {
+  const lastEdit = messages.findLastIndex(isEdit);
+  return messages.flatMap((message, index) => {
     if (message.role !== "tool" || !message.result.ok || !["run_command", "run_check"].includes(message.name)) return [];
-    return [message.result.value as CommandResult];
+    return [{ ...message.result.value as CommandResult, historical: index < lastEdit }];
   });
 }
 
 function editedPaths(messages: Message[]): string[] {
   return [...new Set(messages.flatMap((message) => {
-    if (message.role !== "tool" || !message.result.ok || !["edit_file", "create_file", "delete_file"].includes(message.name)) return [];
+    if (!isEdit(message) || !message.result.ok) return [];
     return [(message.result.value as { path: string }).path];
   }))];
 }
@@ -100,7 +107,9 @@ async function execute(
       confirm: terminal && (async ({ name, preview }, abort) => {
         terminal.write("\n" + name + "\n" + preview + "\n");
         const answer = await terminal.read("Approve? [y/N] ", abort);
-        return /^y(es)?$/i.test(answer?.trim() ?? "");
+        const approved = /^y(es)?$/i.test(answer?.trim() ?? "");
+        sessions.recordApproval(session.id, name, approved);
+        return approved;
       }),
     });
     const actions = history.slice(start);
@@ -175,9 +184,16 @@ async function interactive(runtime: Runtime, io: IO, model?: string): Promise<nu
           case "status": {
             const history = sessions.history(session.id);
             const latest = checks(history).at(-1);
+            const tokenUsage = history.flatMap((message) => message.role === "assistant" && message.usage ? [message.usage] : []);
             terminal.write("Workspace: " + workspace.root + "\nSession: " + session.id + "\nModel: "
               + (session.model ?? "none") + "\nPermissions: " + session.profile + "\n");
-            if (latest) terminal.write("Last recorded " + checkLabel(latest).toLowerCase() + "\n");
+            if (latest) terminal.write("Last recorded " + checkLabel(latest).toLowerCase()
+              + (latest.historical ? " (before later edits)" : "") + "\n");
+            if (tokenUsage.some((usage) => usage.input !== undefined || usage.output !== undefined)) {
+              const input = tokenUsage.reduce((total, usage) => total + (usage.input ?? 0), 0);
+              const output = tokenUsage.reduce((total, usage) => total + (usage.output ?? 0), 0);
+              terminal.write("Reported tokens: " + input + " input, " + output + " output\n");
+            }
             break;
           }
           case "new":
