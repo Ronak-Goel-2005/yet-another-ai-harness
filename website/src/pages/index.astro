@@ -1,9 +1,31 @@
 ---
+import "@fontsource-variable/space-grotesk/wght.css";
 import InstallCommand from "../components/InstallCommand.astro";
 import TerminalDemo from "../components/TerminalDemo.astro";
 import ThemeControl from "../components/ThemeControl.astro";
 import { releasesURL, revision, sitePath, sourceURL } from "../release";
 import "../styles/theme.css";
+
+const topics = [
+  {
+    marker: "/model",
+    title: "Bring your own model",
+    description: "Connect OpenAI, Anthropic, Gemini, or an OpenAI-compatible endpoint. Switch models inside a session.",
+    href: sitePath("docs/providers/"),
+  },
+  {
+    marker: "/permissions",
+    title: "Decide what the agent can do",
+    description: "Start in read-only mode or choose when to approve edits and shell commands. Inspect changes with /diff.",
+    href: sitePath("docs/commands/"),
+  },
+  {
+    marker: "AGENTS.md",
+    title: "Work the way your repo works",
+    description: "Give the agent repository instructions, skills, named checks, and MCP tools.",
+    href: sitePath("docs/configuration/"),
+  },
+];
 ---
 <!doctype html>
 <html lang="en">
@@ -24,82 +46,309 @@ import "../styles/theme.css";
     <title>Yet Another Harness</title>
   </head>
   <body>
+    <a class="skip-link" href="#main">Skip to content</a>
     <header class="wrap top">
       <a class="wordmark" href={sitePath("")}>
-        <img src={sitePath("favicon.svg")} alt="" width="32" height="32">
+        <img src={sitePath("favicon.svg")} alt="" width="30" height="30">
         Yet Another Harness
       </a>
       <nav aria-label="Main navigation">
-        <a href={sitePath("docs/quickstart/")}>Docs</a>
-        <a href={sitePath("docs/providers/")}>Providers</a>
+        <a href="#demo">Demo</a>
+        <a href={sitePath("docs/quickstart/")}>Quickstart</a>
         {sourceURL && <a href={sourceURL}>GitHub</a>}
         <ThemeControl />
       </nav>
     </header>
-    <main class="wrap">
-      <section class="main-grid" aria-labelledby="title">
-        <div>
-          <h1 id="title">A coding agent for your terminal.</h1>
-          <p class="intro">Work in a Git repository with OpenAI, Anthropic, Gemini, or a compatible endpoint. Review edits, approve commands, and pick up where you left off.</p>
-          <InstallCommand />
-          <div class="actions">
-            <a class="primary" href={sitePath("docs/quickstart/")}>Read the quickstart</a>
-            {releasesURL && <a href={releasesURL}>Releases</a>}
-          </div>
+    <main class="wrap" id="main">
+      <section class="hero" aria-labelledby="title">
+        <div class="hero-copy">
+          <h1 id="title">Your terminal.<br><span>Your model.</span></h1>
+          <p>A local AI coding agent that reads your repo, edits files, and runs checks with the model provider you choose.</p>
         </div>
-        <TerminalDemo />
+        <div class="hero-mark" data-hero-mark>
+          <div class="prompt-art" aria-hidden="true" data-prompt-art>
+            <svg class="prompt-symbol" viewBox="0 0 188 112" fill="none">
+              <path class="prompt-stroke" d="m29 25 39 31-39 31" pathLength="1" stroke="currentColor" stroke-width="10" stroke-linecap="square" stroke-linejoin="round"/>
+              <path class="prompt-cursor" d="M94 83h63v9H94z" fill="currentColor"/>
+            </svg>
+          </div>
+          <button class="motion-replay" type="button" aria-label="Replay opening animation" data-intro-replay hidden>
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 4v6h6M3.5 10a8.5 8.5 0 1 1 .7 6.5"/>
+            </svg>
+          </button>
+        </div>
       </section>
-      <section class="guide" aria-label="Documentation topics">
-        <a href={sitePath("docs/providers/")}>
-          <strong>Choose a provider</strong><span>Configure a key or compatible endpoint and switch models with /model.</span>
-        </a>
-        <a href={sitePath("docs/commands/")}>
-          <strong>Control permissions</strong><span>Inspect a repo in read-only mode or approve edits and shell commands.</span>
-        </a>
-        <a href={sitePath("docs/configuration/")}>
-          <strong>Configure your workflow</strong><span>Set up repository instructions, skills, named checks, and MCP.</span>
-        </a>
+      <div class="workbench">
+        <section id="demo" aria-labelledby="demo-title">
+          <h2 class="sr-only" id="demo-title">Interactive terminal demo</h2>
+          <TerminalDemo />
+        </section>
+        <aside class="get-started" aria-labelledby="start-title">
+          <h2 id="start-title">Run it locally</h2>
+          <p>Start with a demo, then point the agent at your own Git repo.</p>
+          <InstallCommand />
+          <a class="primary" href={sitePath("docs/quickstart/")}>
+            Read the quickstart
+            <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 8h9m-4-4 4 4-4 4"/></svg>
+          </a>
+        </aside>
+      </div>
+      <section class="guide" aria-labelledby="guide-title">
+        <h2 id="guide-title">Make it yours.</h2>
+        <ul>
+          {topics.map(({ marker, title, description, href }) => (
+            <li>
+              <a href={href}>
+                <span class="topic"><strong>{title}</strong><code>{marker}</code></span>
+                <span class="topic-detail">{description}</span>
+                <svg class="topic-arrow" aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 8h9m-4-4 4 4-4 4"/></svg>
+              </a>
+            </li>
+          ))}
+        </ul>
       </section>
     </main>
-    <footer class="wrap footer"><span>Yet Another Harness</span><code>v{revision}</code></footer>
+    <footer class="wrap footer">
+      <span>Yet Another Harness</span>
+      {releasesURL ? <a href={releasesURL}>Releases <code>v{revision}</code></a> : <code>v{revision}</code>}
+    </footer>
   </body>
 </html>
 
-<style is:global>
-  :root { font-family: "Segoe UI", system-ui, sans-serif; background: var(--yah-page); color: var(--yah-text); }
-  *, *::before, *::after { box-sizing: border-box; }
-  body { margin: 0; }
-  a { color: var(--yah-accent); text-underline-offset: .25em; }
-  :is(a, button, select):focus-visible { outline: 2px solid var(--yah-accent); outline-offset: 3px; }
-  code, pre { font-family: "Cascadia Mono", "SFMono-Regular", Consolas, monospace; }
-  .wrap { width: min(74rem, calc(100% - 3rem)); margin-inline: auto; }
-  .top, .footer { display: flex; justify-content: space-between; align-items: center; padding-block: 1.1rem; gap: 1rem; border-bottom: 1px solid var(--yah-border); }
-  .wordmark { display: inline-flex; align-items: center; gap: .65rem; font-weight: 750; color: inherit; text-decoration: none; }
-  nav, .actions { display: flex; gap: 1.2rem; flex-wrap: wrap; align-items: center; }
-  .main-grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: clamp(2rem, 5vw, 4.6rem); align-items: center; padding-block: clamp(2.5rem, 7vw, 6rem) 3.75rem; }
-  h1 { margin: 0; font-size: clamp(2.6rem, 5.4vw, 5rem); line-height: 1; letter-spacing: -.04em; max-width: 13ch; text-wrap: balance; }
-  .intro { max-width: 49ch; font-size: clamp(1rem, 1.6vw, 1.18rem); line-height: 1.65; color: var(--yah-muted); }
-  .primary { display: inline-block; border-radius: .45rem; padding: .8rem 1.05rem; background: var(--yah-action); color: var(--yah-on-action); text-decoration: none; font-weight: 650; }
-  .primary:hover { text-decoration: underline; }
-  .guide { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-block: 1px solid var(--yah-border); }
-  .guide a { display: flex; gap: .45rem; flex-direction: column; padding: 1.4rem 1.5rem; text-decoration: none; }
-  .guide a:first-child { padding-left: 0; }
-  .guide a + a { border-inline-start: 1px solid var(--yah-border); }
-  .guide a:hover strong { text-decoration: underline; }
-  .guide span { color: var(--yah-muted); line-height: 1.55; }
-  .footer { color: var(--yah-muted); border-bottom: 0; }
-  @media (max-width: 53rem) {
-    .main-grid, .guide { grid-template-columns: minmax(0, 1fr); }
-    .main-grid { padding-block-start: clamp(2rem, 6vw, 3rem); }
-    h1 { max-width: 17ch; }
-    .intro { max-width: 59ch; }
-    .wrap { width: min(72rem, calc(100% - 2rem)); }
-    .guide a, .guide a:first-child { padding: 1rem 0; }
-    .guide a + a { border-inline-start: 0; border-block-start: 1px solid var(--yah-border); }
+<script>
+  const art = document.querySelector<HTMLElement>("[data-prompt-art]");
+  const replay = document.querySelector<HTMLButtonElement>("[data-intro-replay]");
+
+  if (art && replay) {
+    const preference = matchMedia("(prefers-reduced-motion: reduce)");
+    const syncMotionPreference = () => { replay.hidden = preference.matches; };
+    syncMotionPreference();
+    preference.addEventListener("change", syncMotionPreference);
+    replay.addEventListener("click", () => {
+      // Replay the declarative opening without replacing the focused control.
+      for (const animation of art.getAnimations({ subtree: true })) {
+        animation.cancel();
+        animation.play();
+      }
+    });
   }
-  @media (max-width: 33rem) {
-    .top { flex-wrap: wrap; }
-    .top nav { width: 100%; gap: .85rem; }
-    .theme-control { margin-inline-start: auto; }
+</script>
+
+<style>
+  :global(:root) {
+    font-family: system-ui, sans-serif;
+    background: var(--yah-page);
+    color: var(--yah-text);
+  }
+  :global(*), :global(*::before), :global(*::after) { box-sizing: border-box; }
+  :global(body) { margin: 0; }
+  :global(a) { color: var(--yah-accent); text-underline-offset: .22em; }
+  :global(:is(a, button, select):focus-visible) {
+    outline: 2px solid var(--yah-accent);
+    outline-offset: 3px;
+  }
+  :global(code), :global(pre) { font-family: var(--yah-mono); }
+
+  .wrap { width: min(72rem, calc(100% - 4.5rem)); margin-inline: auto; }
+  .top, .footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem 1.25rem;
+    min-block-size: 4.5rem;
+    border-block-end: 1px solid var(--yah-border);
+  }
+  .wordmark, nav {
+    display: flex;
+    align-items: center;
+  }
+  .wordmark {
+    gap: .65rem;
+    font: 700 1.05rem/1.1 var(--yah-display);
+    white-space: nowrap;
+  }
+  .wordmark, nav a, .footer a { color: inherit; text-decoration: none; }
+  .wordmark:hover, nav a:hover, .footer a:hover { color: var(--yah-accent); }
+  nav { gap: clamp(.8rem, 2.5vw, 1.75rem); font-size: .9rem; font-weight: 600; }
+  nav a { display: inline-flex; align-items: center; min-block-size: 2.75rem; }
+
+  .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(10rem, 18rem);
+    align-items: center;
+    gap: 2rem;
+    padding-block: clamp(2.8rem, 6.2vw, 5.1rem) clamp(2.25rem, 4.2vw, 3.5rem);
+  }
+  h1, h2 { font-family: var(--yah-display); }
+  h1 {
+    margin: 0;
+    font-size: clamp(3.3rem, 8.3vw, 6rem);
+    line-height: .94;
+    letter-spacing: -.04em;
+    font-weight: 700;
+  }
+  h1 span { color: var(--yah-accent); }
+  .hero p {
+    max-width: 48ch;
+    margin: 1.25rem 0 0;
+    color: var(--yah-muted);
+    font-size: clamp(1.02rem, 1.7vw, 1.19rem);
+    line-height: 1.55;
+  }
+  .hero-mark { position: relative; }
+  .prompt-art {
+    display: grid;
+    place-items: center;
+    min-block-size: clamp(9rem, 19vw, 14.65rem);
+    border: 1px solid var(--yah-border);
+    border-radius: .85rem;
+    background-color: var(--yah-chrome);
+    background-image: radial-gradient(var(--yah-grid) 1px, transparent 1px);
+    background-size: 14px 14px;
+    background-position: center;
+  }
+  .prompt-symbol { display: block; width: 70%; max-width: 11.75rem; color: var(--yah-accent); }
+  .prompt-cursor { transform-box: fill-box; transform-origin: left; }
+  .motion-replay {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    align-items: end;
+    justify-items: end;
+    padding: .5rem;
+    color: var(--yah-muted);
+    background: transparent;
+    border: 0;
+    border-radius: .85rem;
+    cursor: pointer;
+  }
+  .motion-replay svg {
+    box-sizing: content-box;
+    padding: .45rem;
+    border: 1px solid var(--yah-border);
+    border-radius: .4rem;
+    background: var(--yah-surface);
+  }
+  .motion-replay:hover { color: var(--yah-accent); }
+  .motion-replay[hidden] { display: none; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .prompt-stroke {
+      stroke-dasharray: 1;
+      animation: draw-prompt 780ms cubic-bezier(.22, .85, .31, 1) both;
+    }
+    .prompt-cursor { animation: settle-cursor 780ms linear both; }
+    @keyframes draw-prompt {
+      0% { stroke-dashoffset: 1; opacity: .3; }
+      55%, 100% { stroke-dashoffset: 0; opacity: 1; }
+    }
+    @keyframes settle-cursor {
+      0%, 27% { opacity: .17; transform: scaleX(.15); }
+      54% { opacity: 1; transform: scaleX(.15); }
+      65% { opacity: .35; transform: scaleX(.15); }
+      78% { opacity: 1; transform: scaleX(.15); }
+      100% { opacity: 1; transform: scaleX(1); }
+    }
+  }
+
+  .workbench {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    align-items: stretch;
+    gap: 1rem;
+  }
+  #demo { min-width: 0; scroll-margin-top: 1rem; }
+  .get-started {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    min-width: 0;
+    padding: clamp(1.15rem, 2.5vw, 1.85rem);
+    border: 1px solid var(--yah-border);
+    border-radius: .85rem;
+    background: var(--yah-surface);
+  }
+  .get-started h2 { margin: 0; font-size: clamp(1.5rem, 2.5vw, 2rem); letter-spacing: -.035em; }
+  .get-started p { margin: .45rem 0 0; color: var(--yah-muted); line-height: 1.55; }
+  .primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: 2.75rem;
+    margin-block-start: auto;
+    padding: .65rem .85rem;
+    border-radius: .45rem;
+    background: var(--yah-action);
+    color: var(--yah-on-action);
+    text-decoration: none;
+    font-size: .93rem;
+    font-weight: 700;
+  }
+  .primary:hover { background: var(--yah-action-hover); }
+
+  .guide {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: 1.25rem 2rem;
+    padding-block: clamp(3rem, 7.5vw, 6rem);
+  }
+  .guide h2 { margin: 0; font-size: clamp(2rem, 4.5vw, 3.6rem); letter-spacing: -.04em; line-height: 1.04; }
+  .guide ul { margin: 0; padding: 0; list-style: none; border-block-start: 1px solid var(--yah-border); }
+  .guide a {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: .5rem;
+    padding: 1rem 0;
+    border-block-end: 1px solid var(--yah-border);
+    color: inherit;
+    text-decoration: none;
+  }
+  .guide a:hover strong { color: var(--yah-accent); text-decoration: underline; }
+  .topic { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .75rem; }
+  .topic strong { font: 700 1.18rem/1.35 var(--yah-display); }
+  .topic code { font-size: .82rem; color: var(--yah-accent); }
+  .topic-detail { grid-row: 2; margin-block-start: .35rem; color: var(--yah-muted); line-height: 1.55; }
+  .topic-arrow { grid-area: 1 / 2 / span 2; color: var(--yah-accent); align-self: center; }
+  .footer { border-block-start: 1px solid var(--yah-border); border-block-end: 0; color: var(--yah-muted); font-size: .875rem; }
+  .footer code { margin-inline-start: .45rem; }
+  .sr-only, .skip-link:not(:focus) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .skip-link:focus {
+    position: fixed;
+    inset: .5rem auto auto .5rem;
+    z-index: 1;
+    padding: .65rem;
+    background: var(--yah-surface);
+  }
+
+  @media (max-width: 53rem) {
+    .wrap { width: calc(100% - 2.5rem); }
+    .hero { grid-template-columns: minmax(0, 1fr) minmax(8rem, 25%); }
+    .workbench { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); }
+  }
+  @media (max-width: 43rem) {
+    .workbench, .guide { grid-template-columns: minmax(0, 1fr); }
+    .hero { grid-template-columns: minmax(0, 1fr) minmax(4rem, 23%); gap: .75rem; }
+    .hero-copy { display: contents; }
+    .hero p { grid-column: 1 / -1; margin: 0; }
+    .hero-mark { grid-column: 2; grid-row: 1; align-self: start; }
+    .prompt-art { min-block-size: 0; aspect-ratio: 1; background-size: 9px 9px; }
+    .motion-replay { padding: .25rem; }
+    .motion-replay svg { width: .75rem; height: .75rem; padding: .2rem; }
+  }
+  @media (max-width: 35rem) {
+    .wrap { width: calc(100% - 2rem); }
+    .top { flex-wrap: wrap; padding-block: .65rem .3rem; }
+    nav { justify-content: flex-start; width: 100%; }
+    nav :global(.theme-control) { margin-inline-start: auto; }
+    h1 { font-size: clamp(2rem, 9.8vw, 3.4rem); }
   }
 </style>

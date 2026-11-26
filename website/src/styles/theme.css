@@ -1,20 +1,20 @@
 :root {
   color-scheme: light dark;
-  --yah-page: light-dark(#f4f6fb, #101625);
-  --yah-surface: light-dark(#fff, #181f32);
-  --yah-chrome: light-dark(#e8edf9, #202a44);
-  --yah-text: light-dark(#182441, #edf1ff);
-  --yah-muted: light-dark(#485675, #b1bed9);
-  --yah-border: light-dark(#bfc9df, #465577);
-  --yah-control-border: light-dark(#7888ac, #7385ae);
-  --yah-accent: light-dark(#3149ac, #abbcff);
-  --yah-action: light-dark(#3047b0, #b3c3ff);
-  --yah-on-action: light-dark(#fff, #142047);
-  --yah-selection: light-dark(#dce5ff, #34467c);
-  --yah-terminal: light-dark(#fafdff, #11192c);
-  --yah-add: light-dark(#14664f, #8ae7c2);
-  --yah-remove: light-dark(#a42c44, #ffadb8);
-  --yah-shadow: light-dark(rgb(32 60 120 / 12%), rgb(0 0 0 / 35%));
+  --yah-page: light-dark(#f7f3ec, #191715);
+  --yah-surface: light-dark(#fffaf3, #231f1c);
+  --yah-chrome: light-dark(#eee5da, #2c231f);
+  --yah-text: light-dark(#261e19, #faf0e4);
+  --yah-muted: light-dark(#62554b, #c7b6a6);
+  --yah-border: light-dark(#d7cabb, #493e34);
+  --yah-control-border: light-dark(#8c7665, #997f6b);
+  --yah-accent: light-dark(#9a4128, #f59d77);
+  --yah-action: light-dark(#963b22, #ffa17a);
+  --yah-action-hover: light-dark(#782c17, #ffb594);
+  --yah-on-action: light-dark(#fffaf3, #261711);
+  --yah-selection: light-dark(#efd1bf, #653d30);
+  --yah-grid: light-dark(#cdbbad, #564337);
+  --yah-display: "Space Grotesk Variable", system-ui, sans-serif;
+  --yah-mono: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
 }
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }

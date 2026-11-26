@@ -15,6 +15,7 @@ export default defineConfig({
     starlight({
       title: "Yet Another Harness",
       description: "A local multi-provider AI coding harness.",
+      favicon: "/favicon.svg",
       social: repository ? [{ icon: "github", label: "GitHub", href: "https://github.com/" + repository }] : [],
       sidebar: [
         { label: "Quickstart", slug: "docs/quickstart" },

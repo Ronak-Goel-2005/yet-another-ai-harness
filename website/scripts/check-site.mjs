@@ -19,6 +19,9 @@ for (const example of ["fix", "models", "permissions"]) {
   assert.ok(home.includes('data-recording="' + example + '"'), "Missing terminal example: " + example);
 }
 assert.match(home, /data-playback-control/, "Missing pause and replay control.");
+assert.match(home, /data-prompt-art/, "Missing the opening prompt artwork.");
+assert.match(home, /data-intro-replay/, "Missing the opening animation replay control.");
+assert.match(home, /href="#demo"/, "Missing the demo jump link.");
 for (const route of pages.slice(1)) {
   assert.ok(home.includes(base + "/" + route.replace("index.html", "")), "Missing homepage route: " + route);
 }

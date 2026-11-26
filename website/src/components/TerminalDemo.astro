@@ -18,7 +18,7 @@ const recordings: { id: string; label: string; title: string; frames: Frame[] }[
     ],
   },
   {
-    id: "models", label: "Switch models", title: "Model selection example",
+    id: "models", label: "Models", title: "Model selection example",
     frames: [
       { at: 0, text: "yah> /model", tone: "command", type: 285 },
       { at: 410, text: "Model: openai/coding" },
@@ -28,7 +28,7 @@ const recordings: { id: string; label: string; title: string; frames: Frame[] }[
     ],
   },
   {
-    id: "permissions", label: "Set permissions", title: "Permission profiles example",
+    id: "permissions", label: "Permissions", title: "Permission profiles example",
     frames: [
       { at: 0, text: "yah> /plan", tone: "command", type: 260 },
       { at: 420, text: "Permissions: read-only", tone: "muted" },
@@ -42,7 +42,7 @@ const recordings: { id: string; label: string; title: string; frames: Frame[] }[
 ---
 <figure class="demo" data-terminal-demo>
   <figcaption class="demo-heading">
-    <span>Terminal walkthrough</span>
+    <span>Interactive demo</span>
     <code data-recording-title>yah demo</code>
   </figcaption>
   <div class="demo-nav" data-demo-controls hidden>
@@ -78,11 +78,15 @@ const recordings: { id: string; label: string; title: string; frames: Frame[] }[
     margin: 0;
     min-width: 0;
     overflow: hidden;
-    color: var(--yah-text);
-    background: var(--yah-terminal);
-    border-radius: .9rem;
-    box-shadow: 0 .85rem 2.6rem var(--yah-shadow);
-    outline: 1px solid var(--yah-border);
+    --terminal-text: #f9eee2;
+    --terminal-muted: #c2afa3;
+    --terminal-rule: #4b3d35;
+    --terminal-accent: #ffab83;
+    color-scheme: dark;
+    color: var(--terminal-text);
+    background: #1c1816;
+    border: 1px solid var(--terminal-rule);
+    border-radius: .85rem;
   }
   .demo-heading, .demo-nav {
     display: flex;
@@ -90,50 +94,55 @@ const recordings: { id: string; label: string; title: string; frames: Frame[] }[
     justify-content: space-between;
     gap: .45rem .75rem;
     flex-wrap: wrap;
-    padding: .8rem 1.05rem;
-    background: var(--yah-surface);
+    padding: .7rem clamp(.8rem, 2.5vw, 1.4rem);
+    background: #27211d;
   }
-  .demo-heading { font-weight: 650; }
-  .demo-heading code { color: var(--yah-muted); font-size: .82rem; font-weight: 500; }
+  .demo-heading { font-size: .9rem; font-weight: 700; }
+  .demo-heading span { display: inline-flex; align-items: center; gap: .55rem; }
+  .demo-heading span::before { content: ""; width: .45rem; height: .45rem; border-radius: 50%; background: var(--terminal-accent); }
+  .demo-heading code { color: var(--terminal-muted); font-size: .78rem; font-weight: 500; }
   .demo-nav {
-    padding-block: .55rem;
-    border-block-start: 1px solid var(--yah-border);
+    padding-block: .35rem;
+    border-block-start: 1px solid var(--terminal-rule);
   }
   .demo-nav[hidden] { display: none; }
   .examples { display: flex; flex-wrap: wrap; gap: .3rem; }
   button {
-    padding: .45rem .6rem;
+    min-block-size: 2.75rem;
+    padding: .45rem .65rem;
     background: transparent;
     border: 1px solid transparent;
-    border-radius: .45rem;
-    color: var(--yah-muted);
+    border-radius: .35rem;
+    color: var(--terminal-muted);
     cursor: pointer;
     font: inherit;
     font-size: .875rem;
     font-weight: 600;
   }
-  button:hover { color: var(--yah-accent); }
+  button:hover { color: var(--terminal-accent); }
+  button:focus-visible { outline-color: var(--terminal-accent); outline-offset: 0; }
   .examples button[aria-pressed="true"] {
-    background: var(--yah-chrome);
-    color: var(--yah-accent);
+    background: #3d2d25;
+    color: var(--terminal-accent);
   }
   .playback {
-    color: var(--yah-accent);
-    border-color: var(--yah-control-border);
+    color: var(--terminal-text);
+    border-color: #886e5e;
     min-inline-size: 4.5rem;
+    margin-inline-start: auto;
   }
   .pacing {
     block-size: 2px;
-    background: var(--yah-border);
+    background: var(--terminal-rule);
   }
   .pacing span {
     display: block;
     block-size: 100%;
-    background: var(--yah-accent);
+    background: var(--terminal-accent);
     transform-origin: left;
     transform: scaleX(var(--playback-progress, 0));
   }
-  .viewport { padding: 1rem 1.05rem 1.2rem; min-block-size: 19rem; }
+  .viewport { padding: 1rem clamp(.8rem, 2.5vw, 1.4rem) 1.2rem; min-block-size: 19rem; }
   .viewport [hidden], .row[hidden] { display: none; }
   pre {
     margin: 0;
@@ -143,10 +152,16 @@ const recordings: { id: string; label: string; title: string; frames: Frame[] }[
     line-height: 1.58;
   }
   .row { display: block; min-block-size: 1.58em; }
-  .command { color: var(--yah-accent); }
-  .muted { color: var(--yah-muted); }
-  .remove { color: var(--yah-remove); }
-  .add { color: var(--yah-add); }
+  .command { color: var(--terminal-accent); }
+  .muted { color: var(--terminal-muted); }
+  .remove { color: #ffb2b4; }
+  .add { color: #aedbb3; }
+  @media (max-width: 32rem) {
+    .demo-nav { gap: .25rem; }
+    .examples { gap: .1rem; }
+    .examples button { padding-inline: .45rem; font-size: .78rem; }
+    .viewport { min-block-size: 18.5rem; }
+  }
   .transcript:not([hidden]) {
     position: absolute;
     width: 1px;

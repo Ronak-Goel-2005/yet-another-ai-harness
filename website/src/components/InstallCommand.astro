@@ -2,9 +2,11 @@
 import { archiveURL, installCommand } from "../release";
 ---
 <div class="install">
-  <span>{archiveURL ? "Install from the release" : "Run from a source checkout"}</span>
+  <div class="install-header">
+    <span>{archiveURL ? "Install from the release" : "From a source checkout"}</span>
+    <button type="button" aria-label="Copy setup command" hidden>Copy</button>
+  </div>
   <pre><code>{installCommand}</code></pre>
-  <button type="button" hidden>Copy</button>
   <span class="feedback" role="status"></span>
 </div>
 
@@ -28,32 +30,45 @@ import { archiveURL, installCommand } from "../release";
 
 <style>
   .install {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: .55rem .75rem;
-    margin-block: 1.3rem;
+    width: 100%;
+    margin-block: 1.15rem 1.25rem;
+    border: 1px solid var(--yah-border);
+    border-radius: .55rem;
+    background: var(--yah-page);
   }
-  .install > span:first-child { grid-column: 1 / -1; font-size: .9rem; font-weight: 650; }
+  .install-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    padding-inline: .75rem .25rem;
+    min-height: 2.75rem;
+    border-block-end: 1px solid var(--yah-border);
+    color: var(--yah-muted);
+    font-size: .78rem;
+    font-weight: 650;
+  }
   pre {
     margin: 0;
-    padding: .85rem 1rem;
+    padding: .8rem .75rem;
     overflow-x: auto;
-    border: 1px solid var(--yah-border);
-    background: var(--yah-surface);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
     color: var(--yah-text);
-    border-radius: .45rem;
+    line-height: 1.65;
   }
-  code { color: inherit; font-size: .88rem; background: transparent; }
+  code { color: inherit; font-size: .84rem; background: transparent; }
   button {
-    padding: .65rem .85rem;
-    border: 1px solid currentColor;
+    min-height: 2.75rem;
+    padding-inline: .65rem;
+    border: 0;
     border-radius: .45rem;
     font: inherit;
     cursor: pointer;
     color: var(--yah-accent);
     background: transparent;
   }
-  .feedback { grid-column: 1 / -1; font-size: .9rem; }
-  .feedback:empty { display: none; }
+  button:hover { text-decoration: underline; }
+  .feedback { display: block; margin-inline: .75rem; margin-block-end: .65rem; color: var(--yah-muted); font-size: .8rem; }
+  .feedback:empty { margin: 0; }
 </style>

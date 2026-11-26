@@ -1,4 +1,6 @@
-:root {
+@import "@fontsource-variable/space-grotesk/wght.css";
+
+:root[data-theme] {
   --sl-color-accent-low: var(--yah-chrome);
   --sl-color-accent: var(--yah-action);
   --sl-color-accent-high: var(--yah-accent);
@@ -8,6 +10,17 @@
   --sl-color-text: var(--yah-text);
   --sl-color-text-accent: var(--yah-accent);
   --sl-color-text-invert: var(--yah-on-action);
+  --sl-color-hairline-light: var(--yah-border);
+  --sl-color-hairline: var(--yah-border);
+  --sl-color-hairline-shade: var(--yah-border);
+  --sl-color-bg-inline-code: var(--yah-chrome);
+  --sl-color-bg-accent: var(--yah-action);
+  --sl-font-mono: var(--yah-mono);
+}
+
+.site-title, .content-panel h1, .sl-markdown-content :is(h2, h3, h4) {
+  font-family: var(--yah-display);
+  letter-spacing: -.03em;
 }
 
 :is(a, button, select):focus-visible {
