@@ -1,0 +1,109 @@
+name: Release CLI and website
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: yah-release
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check && pnpm test && pnpm build
+      - name: Verify release tag
+        run: test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+      - run: mkdir release && npm pack --pack-destination release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli-tarball
+          path: release/*.tgz
+          if-no-files-found: error
+
+  smoke:
+    needs: package
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v5
+        with:
+          name: cli-tarball
+          path: release
+      - shell: bash
+        run: npm run smoke:release -- release/*.tgz
+
+  publish:
+    needs: smoke
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v5
+        with:
+          name: cli-tarball
+          path: release
+      - name: Publish tested tarball
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          file=$(find release -maxdepth 1 -name '*.tgz' -print -quit)
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            mkdir existing
+            gh release download "$GITHUB_REF_NAME" --pattern "$(basename "$file")" --dir existing
+            cmp "$file" "existing/$(basename "$file")"
+          else
+            gh release create "$GITHUB_REF_NAME" "$file" --verify-tag --generate-notes
+          fi
+          curl --fail --silent --show-error --location \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$(basename "$file")" \
+            --output verified.tgz
+          cmp "$file" verified.tgz
+
+  website:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+      - uses: actions/configure-pages@v5
+        id: pages
+      - run: pnpm install --frozen-lockfile
+      - name: Build and verify release website
+        env:
+          YAH_SITE_BASE: ${{ steps.pages.outputs.base_path }}
+          YAH_SITE_URL: ${{ steps.pages.outputs.origin }}
+          YAH_RELEASE_REPOSITORY: ${{ github.repository }}
+          ASTRO_TELEMETRY_DISABLED: "1"
+        run: pnpm --filter yah-website build && pnpm --filter yah-website check
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: website/dist
+      - uses: actions/deploy-pages@v4
+        id: deploy
