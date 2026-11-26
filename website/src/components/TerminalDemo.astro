@@ -1,0 +1,158 @@
+---
+type Frame = { at: number; text: string; tone?: "command" | "muted" | "remove" | "add"; type?: number };
+const recordings: { id: string; label: string; title: string; frames: Frame[] }[] = [
+  {
+    id: "fix", label: "Fix a test", title: "yah demo",
+    frames: [
+      { at: 0, text: "yah> Fix the failing test", tone: "command", type: 490 },
+      { at: 620, text: "read_file completed", tone: "muted" },
+      { at: 850, text: "Command: node --test math.test.mjs", tone: "muted" },
+      { at: 1150, text: "Check exited with code 1", tone: "remove" },
+      { at: 1510, text: "edit_file · math.mjs", tone: "muted" },
+      { at: 1670, text: "-  return left - right;", tone: "remove" },
+      { at: 1750, text: "+  return left + right;", tone: "add" },
+      { at: 2080, text: "Approve? [y/N] y", tone: "command", type: 330 },
+      { at: 2600, text: "Check exited with code 0", tone: "add" },
+      { at: 2920, text: "Fixed addition and verified the test passes." },
+      { at: 3180, text: "yah> /diff", tone: "command", type: 260 },
+    ],
+  },
+  {
+    id: "models", label: "Switch models", title: "Model selection example",
+    frames: [
+      { at: 0, text: "yah> /model", tone: "command", type: 285 },
+      { at: 410, text: "Model: openai/coding" },
+      { at: 475, text: "Configured: openai/coding, anthropic/coding", tone: "muted" },
+      { at: 960, text: "yah> /model anthropic/coding", tone: "command", type: 475 },
+      { at: 1540, text: "Model: anthropic/coding", tone: "add" },
+    ],
+  },
+  {
+    id: "permissions", label: "Set permissions", title: "Permission profiles example",
+    frames: [
+      { at: 0, text: "yah> /plan", tone: "command", type: 260 },
+      { at: 420, text: "Permissions: read-only", tone: "muted" },
+      { at: 540, text: "reads: allow · edits: deny · commands and MCP: deny" },
+      { at: 1050, text: "yah> /permissions ask", tone: "command", type: 410 },
+      { at: 1560, text: "Permissions: ask", tone: "add" },
+      { at: 1660, text: "reads: allow · edits: ask · commands and MCP: ask" },
+    ],
+  },
+];
+---
+<figure class="demo" data-terminal-demo>
+  <figcaption class="demo-heading">
+    <span>Terminal walkthrough</span>
+    <code data-recording-title>yah demo</code>
+  </figcaption>
+  <div class="demo-nav" data-demo-controls hidden>
+    <div class="examples" role="group" aria-label="Terminal examples">
+      {recordings.map(({ id, label }, index) => (
+        <button type="button" data-example={id} aria-pressed={index === 0}>{label}</button>
+      ))}
+    </div>
+    <button type="button" class="playback" data-playback-control>Replay</button>
+  </div>
+  <div class="pacing" aria-hidden="true"><span data-demo-progress></span></div>
+  <div class="viewport">
+    {recordings.map(({ id, title, frames }, index) => (
+      <div data-recording={id} data-title={title} hidden={index !== 0}>
+        <pre class="screen"><code>{frames.map(({ at, text, tone, type }) => (
+          <span class:list={["row", tone]} data-at={at} data-type={type ?? 0}>{text}</span>
+        ))}</code></pre>
+        <pre class="transcript" aria-label={title + " transcript"} hidden><code>{frames.map(({ text }) => text).join("\n")}</code></pre>
+      </div>
+    ))}
+  </div>
+</figure>
+
+<script>
+  import { mountPlayback } from "../playback";
+  for (const demo of document.querySelectorAll<HTMLElement>("[data-terminal-demo]")) {
+    mountPlayback(demo);
+  }
+</script>
+
+<style>
+  .demo {
+    margin: 0;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--yah-text);
+    background: var(--yah-terminal);
+    border-radius: .9rem;
+    box-shadow: 0 .85rem 2.6rem var(--yah-shadow);
+    outline: 1px solid var(--yah-border);
+  }
+  .demo-heading, .demo-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .45rem .75rem;
+    flex-wrap: wrap;
+    padding: .8rem 1.05rem;
+    background: var(--yah-surface);
+  }
+  .demo-heading { font-weight: 650; }
+  .demo-heading code { color: var(--yah-muted); font-size: .82rem; font-weight: 500; }
+  .demo-nav {
+    padding-block: .55rem;
+    border-block-start: 1px solid var(--yah-border);
+  }
+  .demo-nav[hidden] { display: none; }
+  .examples { display: flex; flex-wrap: wrap; gap: .3rem; }
+  button {
+    padding: .45rem .6rem;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: .45rem;
+    color: var(--yah-muted);
+    cursor: pointer;
+    font: inherit;
+    font-size: .875rem;
+    font-weight: 600;
+  }
+  button:hover { color: var(--yah-accent); }
+  .examples button[aria-pressed="true"] {
+    background: var(--yah-chrome);
+    color: var(--yah-accent);
+  }
+  .playback {
+    color: var(--yah-accent);
+    border-color: var(--yah-control-border);
+    min-inline-size: 4.5rem;
+  }
+  .pacing {
+    block-size: 2px;
+    background: var(--yah-border);
+  }
+  .pacing span {
+    display: block;
+    block-size: 100%;
+    background: var(--yah-accent);
+    transform-origin: left;
+    transform: scaleX(var(--playback-progress, 0));
+  }
+  .viewport { padding: 1rem 1.05rem 1.2rem; min-block-size: 19rem; }
+  .viewport [hidden], .row[hidden] { display: none; }
+  pre {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: clamp(.875rem, 1.2vw, .95rem);
+    line-height: 1.58;
+  }
+  .row { display: block; min-block-size: 1.58em; }
+  .command { color: var(--yah-accent); }
+  .muted { color: var(--yah-muted); }
+  .remove { color: var(--yah-remove); }
+  .add { color: var(--yah-add); }
+  .transcript:not([hidden]) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: pre;
+  }
+</style>

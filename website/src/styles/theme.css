@@ -1,0 +1,25 @@
+:root {
+  color-scheme: light dark;
+  --yah-page: light-dark(#f4f6fb, #101625);
+  --yah-surface: light-dark(#fff, #181f32);
+  --yah-chrome: light-dark(#e8edf9, #202a44);
+  --yah-text: light-dark(#182441, #edf1ff);
+  --yah-muted: light-dark(#485675, #b1bed9);
+  --yah-border: light-dark(#bfc9df, #465577);
+  --yah-control-border: light-dark(#7888ac, #7385ae);
+  --yah-accent: light-dark(#3149ac, #abbcff);
+  --yah-action: light-dark(#3047b0, #b3c3ff);
+  --yah-on-action: light-dark(#fff, #142047);
+  --yah-selection: light-dark(#dce5ff, #34467c);
+  --yah-terminal: light-dark(#fafdff, #11192c);
+  --yah-add: light-dark(#14664f, #8ae7c2);
+  --yah-remove: light-dark(#a42c44, #ffadb8);
+  --yah-shadow: light-dark(rgb(32 60 120 / 12%), rgb(0 0 0 / 35%));
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+::selection {
+  color: var(--yah-text);
+  background: var(--yah-selection);
+}

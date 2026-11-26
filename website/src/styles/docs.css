@@ -1,10 +1,16 @@
 :root {
-  --sl-color-accent-low: #112b40;
-  --sl-color-accent: #2695cb;
-  --sl-color-accent-high: #baeaff;
+  --sl-color-accent-low: var(--yah-chrome);
+  --sl-color-accent: var(--yah-action);
+  --sl-color-accent-high: var(--yah-accent);
+  --sl-color-bg: var(--yah-page);
+  --sl-color-bg-nav: var(--yah-surface);
+  --sl-color-bg-sidebar: var(--yah-surface);
+  --sl-color-text: var(--yah-text);
+  --sl-color-text-accent: var(--yah-accent);
+  --sl-color-text-invert: var(--yah-on-action);
 }
-:root[data-theme='light'] {
-  --sl-color-accent-low: #d9f3ff;
-  --sl-color-accent: #006497;
-  --sl-color-accent-high: #153a56;
+
+:is(a, button, select):focus-visible {
+  outline: 2px solid var(--yah-accent);
+  outline-offset: 3px;
 }

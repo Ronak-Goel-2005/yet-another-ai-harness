@@ -12,6 +12,13 @@ const base = (process.env.YAH_SITE_BASE ?? "").replace(/\/$/, "");
 const home = html[0];
 assert.match(home, /Yet Another Harness/);
 assert.match(home, /Check exited with code 0/);
+assert.match(home, /id="site-theme"/, "Missing the homepage theme control.");
+assert.match(home, /starlight-theme/, "Homepage must use the same stored preference as the docs.");
+for (const theme of ["auto", "light", "dark"]) assert.ok(home.includes('value="' + theme + '"'), "Missing theme: " + theme);
+for (const example of ["fix", "models", "permissions"]) {
+  assert.ok(home.includes('data-recording="' + example + '"'), "Missing terminal example: " + example);
+}
+assert.match(home, /data-playback-control/, "Missing pause and replay control.");
 for (const route of pages.slice(1)) {
   assert.ok(home.includes(base + "/" + route.replace("index.html", "")), "Missing homepage route: " + route);
 }

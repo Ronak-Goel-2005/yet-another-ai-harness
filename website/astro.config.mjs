@@ -22,7 +22,7 @@ export default defineConfig({
         { label: "Commands and permissions", slug: "docs/commands" },
         { label: "Configuration and troubleshooting", slug: "docs/configuration" },
       ],
-      customCss: ["./src/styles/docs.css"],
+      customCss: ["./src/styles/theme.css", "./src/styles/docs.css"],
     }),
   ],
 });
