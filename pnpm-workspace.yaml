@@ -1,3 +1,6 @@
+packages:
+  - website
+
 minimumReleaseAgeExclude:
   - '@ai-sdk/anthropic@4.0.110'
   - '@ai-sdk/gateway@4.0.156'

@@ -1,0 +1,105 @@
+---
+import InstallCommand from "../components/InstallCommand.astro";
+import { releasesURL, revision, sitePath, sourceURL } from "../release";
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="A local AI coding harness for Git repositories. Run it in your terminal with the model provider you choose.">
+    <meta name="theme-color" content="#edf4f8">
+    <link rel="icon" href={sitePath("favicon.svg")} type="image/svg+xml">
+    <title>Yet Another Harness</title>
+  </head>
+  <body>
+    <header class="wrap top">
+      <a class="wordmark" href={sitePath("")}>Yet Another Harness</a>
+      <nav aria-label="Main navigation">
+        <a href={sitePath("docs/quickstart/")}>Docs</a>
+        <a href={sitePath("docs/providers/")}>Providers</a>
+        {sourceURL && <a href={sourceURL}>GitHub</a>}
+      </nav>
+    </header>
+    <main class="wrap">
+      <section class="main-grid" aria-labelledby="title">
+        <div>
+          <h1 id="title">Run a coding agent in your terminal.</h1>
+          <p class="intro">Work in a Git repository with OpenAI, Anthropic, Gemini, or a compatible endpoint. Review edits, approve commands, and pick up where you left off.</p>
+          <InstallCommand />
+          <div class="actions">
+            <a class="primary" href={sitePath("docs/quickstart/")}>Read the quickstart</a>
+            {releasesURL && <a href={releasesURL}>Releases</a>}
+          </div>
+        </div>
+        <figure class="transcript">
+          <figcaption><span>Bug-fix walkthrough</span><code>yah demo</code></figcaption>
+          <pre><code><span class="muted">yah&gt;</span> Fix the failing test
+read_file completed
+
+<span class="muted">Command:</span> node --test math.test.mjs
+<span class="failure">Check exited with code 1</span>
+
+<span class="muted">edit_file</span>
+<span class="failure">-  return left - right;</span>
+<span class="success">+  return left + right;</span>
+<span class="muted">Approve? [y/N]</span> y
+
+<span class="muted">Command:</span> node --test math.test.mjs
+<span class="success">Check exited with code 0</span>
+
+Fixed addition and verified the test passes.
+<span class="muted">yah&gt;</span> /diff</code></pre>
+        </figure>
+      </section>
+      <section class="guide" aria-label="Documentation topics">
+        <a href={sitePath("docs/providers/")}>
+          <strong>Choose a provider</strong><span>Configure a key or compatible endpoint and switch models with /model.</span>
+        </a>
+        <a href={sitePath("docs/commands/")}>
+          <strong>Control permissions</strong><span>Inspect a repo in read-only mode or approve edits and shell commands.</span>
+        </a>
+        <a href={sitePath("docs/configuration/")}>
+          <strong>Configure your workflow</strong><span>Set up repository instructions, skills, named checks, and MCP.</span>
+        </a>
+      </section>
+    </main>
+    <footer class="wrap footer"><span>Yet Another Harness</span><code>v{revision}</code></footer>
+  </body>
+</html>
+
+<style is:global>
+  :root { font-family: "Segoe UI", system-ui, sans-serif; background: #edf4f8; color: #153041; }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin: 0; }
+  a { color: #075b86; text-underline-offset: .25em; }
+  a:focus-visible, button:focus-visible { outline: 3px solid #1179ad; outline-offset: 4px; }
+  code, pre { font-family: "Cascadia Mono", "SFMono-Regular", Consolas, monospace; }
+  .wrap { width: min(72rem, calc(100% - 3rem)); margin-inline: auto; }
+  .top, .footer { display: flex; justify-content: space-between; align-items: center; padding-block: 1.3rem; gap: 1.2rem; border-bottom: 1px solid #aebfc8; }
+  .wordmark { font-weight: 750; color: inherit; text-decoration: none; }
+  nav, .actions { display: flex; gap: 1.2rem; flex-wrap: wrap; align-items: center; }
+  .main-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.02fr); gap: clamp(2rem, 6vw, 5.5rem); align-items: center; padding-block: clamp(2.5rem, 7vw, 6.3rem) 3.5rem; }
+  h1 { margin: 0; font-size: clamp(2.55rem, 5.3vw, 4.9rem); line-height: 1.03; letter-spacing: -.06em; max-width: 12ch; }
+  .intro { font-size: clamp(1rem, 1.6vw, 1.22rem); line-height: 1.6; color: #365460; }
+  .primary { display: inline-block; border-radius: .25rem; padding: .75rem 1rem; background: #075b86; color: #fff; text-decoration: none; font-weight: 650; }
+  .transcript { margin: 0; background: #122730; color: #edf8fd; border: 1px solid #294957; border-radius: .55rem; overflow: hidden; box-shadow: 0 .7rem 2rem #15304124; }
+  .transcript figcaption { display: flex; justify-content: space-between; gap: .75rem; padding: .85rem 1.2rem; border-bottom: 1px solid #41616c; color: #d8edf7; font-size: .9rem; }
+  .transcript pre { margin: 0; padding: 1.2rem; overflow-x: auto; font-size: clamp(.79rem, 1.15vw, .94rem); line-height: 1.55; }
+  .muted { color: #abc2ce; }
+  .failure { color: #ffb3a7; }
+  .success { color: #a1f2cc; }
+  .guide { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid #aebfc8; border-bottom: 1px solid #aebfc8; }
+  .guide a { display: flex; gap: .45rem; flex-direction: column; padding: 1.4rem 1.5rem; text-decoration: none; }
+  .guide a:first-child { padding-left: 0; }
+  .guide a + a { border-left: 1px solid #aebfc8; }
+  .guide a:hover strong { text-decoration: underline; }
+  .guide span { color: #365460; line-height: 1.55; }
+  .footer { color: #365460; border-bottom: 0; }
+  @media (max-width: 48rem) {
+    .main-grid, .guide { grid-template-columns: minmax(0, 1fr); }
+    .wrap { width: min(72rem, calc(100% - 2rem)); }
+    .guide a, .guide a:first-child { padding: 1rem 0; }
+    .guide a + a { border-left: 0; border-top: 1px solid #aebfc8; }
+  }
+</style>

@@ -1,0 +1,59 @@
+---
+import { archiveURL, installCommand } from "../release";
+---
+<div class="install">
+  <span>{archiveURL ? "Install from the release" : "Run from a source checkout"}</span>
+  <pre><code>{installCommand}</code></pre>
+  <button type="button" hidden>Copy</button>
+  <span class="feedback" role="status"></span>
+</div>
+
+<script>
+  for (const box of document.querySelectorAll(".install")) {
+    const button = box.querySelector("button");
+    const code = box.querySelector("code");
+    const feedback = box.querySelector(".feedback");
+    if (!button || !code || !feedback || !navigator.clipboard) continue;
+    button.hidden = false;
+    button.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(code.textContent ?? "");
+        feedback.textContent = "Copied.";
+      } catch {
+        feedback.textContent = "Select the command to copy it.";
+      }
+    });
+  }
+</script>
+
+<style>
+  .install {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .55rem .75rem;
+    margin-block: 1.3rem;
+  }
+  .install > span:first-child { grid-column: 1 / -1; font-size: .9rem; font-weight: 650; }
+  pre {
+    margin: 0;
+    padding: .85rem 1rem;
+    overflow-x: auto;
+    border: 1px solid var(--sl-color-gray-5, #aebdc8);
+    background: var(--sl-color-gray-6, #f7fbff);
+    color: var(--sl-color-white, #143144);
+    border-radius: .25rem;
+  }
+  code { color: inherit; font-size: .88rem; background: transparent; }
+  button {
+    padding: .65rem .85rem;
+    border: 1px solid currentColor;
+    border-radius: .25rem;
+    font: inherit;
+    cursor: pointer;
+    color: inherit;
+    background: transparent;
+  }
+  .feedback { grid-column: 1 / -1; font-size: .9rem; }
+  .feedback:empty { display: none; }
+</style>

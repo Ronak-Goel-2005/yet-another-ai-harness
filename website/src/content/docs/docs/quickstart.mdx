@@ -1,0 +1,33 @@
+---
+title: Quickstart
+description: Install the CLI and run the keyless bug-fix demo.
+---
+import InstallCommand from "../../../components/InstallCommand.astro";
+
+## Install
+
+Use Node.js 24 or later with npm, Git, and PowerShell on Windows or a standard shell on Linux. Run the install command below. From a Git checkout, the source commands use pnpm.
+
+<InstallCommand />
+
+For an installed release, check that your shell can find the command:
+
+```sh
+yah --version
+```
+
+## Run the keyless demo
+
+```sh
+yah demo
+```
+
+If you built from source, run `node dist/cli.js demo` instead.
+
+At the prompt, enter `Fix the failing test`. Approve the initial test, the file edit, and the retest. Use `/diff` to inspect the result. The scripted provider follows a fixed sequence against a real Git fixture and actually runs Node's test runner.
+
+To resume, quit with `/quit`, open the printed demo folder, start `yah`, and run `/resume`. Enter `/resume <session-id>` with the matching ID.
+
+## Work in your own repository
+
+[Configure a provider](../providers/), open your Git working tree, and run `yah`. Choose a model with `/model` and describe the change. Use `/plan` for a read-only investigation or `/permissions ask` to return to approval-based editing.
