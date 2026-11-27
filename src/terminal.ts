@@ -23,7 +23,13 @@ export class Terminal {
       this.closed = true;
       this.pending?.(null);
     });
-    this.reader.on("SIGINT", () => this.onInterrupt?.());
+    this.reader.on("SIGINT", () => {
+      // With a SIGINT listener, readline keeps the line unless we clear it.
+      if ("clearLine" in this.reader && typeof this.reader.clearLine === "function") {
+        this.reader.clearLine();
+      }
+      this.onInterrupt?.();
+    });
   }
 
   write(text: string): void {

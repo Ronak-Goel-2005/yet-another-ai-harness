@@ -1,8 +1,10 @@
 import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
-import { expect, test, vi } from "vitest";
+import { fileURLToPath } from "node:url";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { main } from "../src/cli.js";
 import { Sessions } from "../src/sessions.js";
 import { loadConfig } from "../src/config.js";
@@ -45,6 +47,38 @@ test("captures child exit status and omits configured secrets", async () => {
   const result = await runCommand(command, process.cwd(), { ...process.env, YAH_TEST_SECRET: "secret" }, ["YAH_TEST_SECRET"], signal);
   expect(result).toMatchObject({ status: "exited", exitCode: 7, output: "undefined" });
 });
+
+test.each(["timeout", "cancelled"] as const)("a command reporting %s stops its child processes", async (status) => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "yah-command-")));
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
+  const fixture = fileURLToPath(new URL("./fixtures/command-tree.mjs", import.meta.url));
+  const command = (process.platform === "win32" ? "& " : "") + "'" + process.execPath + "' '" + fixture + "'";
+  const controller = new AbortController();
+  const portFile = join(root, "child-port");
+  const pending = runCommand(command, root, process.env, [], controller.signal, status === "timeout" ? 5_000 : 10_000);
+
+  if (status === "cancelled") {
+    try {
+      await expect.poll(async () => Number(await readFile(portFile, "utf8").catch(() => "")), { timeout: 5_000 })
+        .toBeGreaterThan(0);
+    } finally {
+      controller.abort();
+      await pending;
+    }
+  }
+  expect(await pending).toMatchObject({ status });
+
+  const port = Number(await readFile(portFile, "utf8"));
+  expect(port).toBeGreaterThan(0);
+  await expect(new Promise<void>((resolve, reject) => {
+    const socket = createConnection({ host: "127.0.0.1", port });
+    socket.once("error", reject);
+    socket.once("connect", () => {
+      socket.destroy();
+      resolve();
+    });
+  })).rejects.toMatchObject({ code: "ECONNREFUSED" });
+}, 20_000);
 
 test("runs the keyless CLI demo with approvals, actual test output, and a diff", async () => {
   const home = await mkdtemp(join(tmpdir(), "yah-cli-"));
