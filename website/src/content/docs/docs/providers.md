@@ -14,7 +14,7 @@ Set keys in your local shell before launching the CLI. Model IDs come from your 
 
 Add model profiles to your [user configuration](../configuration/). Replace each example model ID with one available to you.
 
-The OpenAI-compatible smoke test used llama.cpp b12812 with Qwen3-1.7B-Q4_K_M and a context limit of 16,384. If the CLI reports that the current turn is too large, increase the profile's context limit within the limits of the model and endpoint. Repository instructions and the skill catalog count toward the turn's context.
+The Gemini smoke test passed with `gemini-3.5-flash-lite`. The OpenAI-compatible smoke test used llama.cpp b12812 with Qwen3-1.7B-Q4_K_M and a context limit of 16,384. If the CLI reports that the current turn is too large, increase the profile's context limit within the limits of the model and endpoint. Repository instructions and the skill catalog count toward the turn's context.
 
 ```json
 {
