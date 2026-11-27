@@ -16,8 +16,8 @@ Yet Another Harness is a local AI coding agent for Git repositories. It reads an
 Use **Node.js 24 or later**, **Git**, and **pnpm 11.25.0**. Host commands use PowerShell on Windows and the system shell on Linux.
 
 ```sh
-git clone https://github.com/Ronak-Goel-2005/yet-another-harness.git
-cd yet-another-harness
+git clone https://github.com/Ronak-Goel-2005/yet-another-ai-harness.git
+cd yet-another-ai-harness
 pnpm install --frozen-lockfile
 pnpm build
 node dist/cli.js demo
