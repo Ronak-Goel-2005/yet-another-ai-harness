@@ -1,11 +1,12 @@
-import { lstat } from "node:fs/promises";
+import { lstat, realpath } from "node:fs/promises";
 import { posix } from "node:path";
 import { z } from "zod";
 import { credentialNames } from "../config.js";
 import type { Config } from "../config.js";
 import type { PreparedTool, Tool, Tools } from "../types.js";
 import { runCommand } from "./command.js";
-import type { Workspace } from "./workspace.js";
+import { runSandboxedCommand, sandboxLabel } from "./sandbox.js";
+import type { CheckpointEdit, Workspace } from "./workspace.js";
 
 export function defineTool<T>(
   kind: Tool["kind"], description: string, schema: z.ZodType<T>,
@@ -36,6 +37,7 @@ export async function directoryInstructions(workspace: Workspace, target: string
 
 export function localTools(
   workspace: Workspace, config: Config, env: NodeJS.ProcessEnv, allowedChecks?: ReadonlySet<string>,
+  recordEdit?: (edit: CheckpointEdit) => () => void,
 ): Tools {
   const path = z.string().min(1).max(512);
   const text = z.string().max(512_000);
@@ -48,15 +50,30 @@ export function localTools(
   const edit = <T extends Parameters<Workspace["prepareEdit"]>[0]>(
     description: string, schema: z.ZodType<T>,
   ) => defineTool("edit", description, schema, async (input) => {
-    const action = await workspace.prepareEdit(input);
+    const action = await workspace.prepareEdit(input, recordEdit);
     return { preview: action.preview, execute: action.apply };
   });
-  const command = (shell: string, cwd: string): PreparedTool => ({
-    preview: "Directory: " + cwd + "\nCommand: " + shell,
-    execute: async (signal) => ({
-      ...await runCommand(shell, cwd, env, credentialNames(config), signal), command: shell, directory: cwd,
-    }),
-  });
+  const commandDirectory = async (directory?: string) => {
+    if (await realpath(workspace.root) !== workspace.root) throw new Error("The workspace path changed.");
+    const cwd = !directory || directory === "." ? workspace.root : await workspace.path(directory);
+    if (!(await lstat(cwd)).isDirectory()) throw new Error("Command directory must be inside the workspace.");
+    return cwd;
+  };
+  const command = async (shell: string, directory?: string): Promise<PreparedTool> => {
+    const cwd = await commandDirectory(directory);
+    const sandbox = config.commandSandbox;
+    return {
+      preview: "Directory: " + cwd + "\nCommand: " + shell + (sandbox ? "\nSandbox: " + sandboxLabel(sandbox) : ""),
+      execute: async (signal) => {
+        if (await commandDirectory(directory) !== cwd) throw new Error("The approved command directory changed.");
+        const keys = credentialNames(config);
+        const result = sandbox
+          ? await runSandboxedCommand(sandbox, shell, workspace.root, cwd, env, keys, signal)
+          : await runCommand(shell, cwd, env, keys, signal);
+        return { ...result, command: shell, directory: cwd };
+      },
+    };
+  };
   return {
     list_files: read("List up to 2000 visible workspace files.", z.object({}), async () => (await workspace.list()).slice(0, 2000)),
     search: read("Find literal text in workspace files.", z.object({ query: z.string().min(1).max(500) }), ({ query }) => workspace.search(query)),
@@ -68,22 +85,18 @@ export function localTools(
     create_file: edit("Create a new UTF-8 text file.", z.object({ path, content: text })),
     edit_file: edit("Replace an exact, unique match in an existing UTF-8 text file.", z.object({ path, oldText: text.min(1), newText: text })),
     delete_file: defineTool("edit", "Delete a UTF-8 text file.", z.object({ path }), async ({ path }) => {
-      const action = await workspace.prepareEdit({ path, remove: true });
+      const action = await workspace.prepareEdit({ path, remove: true }, recordEdit);
       return { preview: action.preview, execute: action.apply };
     }),
     git_diff: read("Inspect the current Git diff without changing files or the index.", z.object({}), () => workspace.diff()),
     run_command: defineTool("command", "Run a shell command after interactive approval.", z.object({
       command: z.string().min(1).max(4_000), directory: path.optional(),
-    }), async ({ command: shell, directory }) => {
-      const cwd = !directory || directory === "." ? workspace.root : await workspace.path(directory);
-      if (!(await lstat(cwd)).isDirectory()) throw new Error("Command directory must be inside the workspace.");
-      return command(shell, cwd);
-    }),
+    }), async ({ command: shell, directory }) => command(shell, directory)),
     ...(checkNames.length ? {
       run_check: defineTool("check", "Run a named project check from user settings. Available: " + checkNames.join(", "),
         z.object({ name: allowedChecks ? z.enum(checkNames) : z.string() }), async ({ name }) => {
           if (!Object.hasOwn(config.checks, name)) throw new Error("Unknown named check.");
-          return command(config.checks[name], workspace.root);
+          return command(config.checks[name]);
         }),
     } : {}),
   };

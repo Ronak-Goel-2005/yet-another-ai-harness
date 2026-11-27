@@ -38,7 +38,22 @@ export async function discoverSkills(workspace: Workspace, userDir = join(homedi
   if (projectDir) {
     await scan(projectDir, (name) => workspace.read(".agents/skills/" + name + "/SKILL.md", 1, 500));
   }
-  const catalog = [...selected].slice(0, 60).map(([name, skill]) => name + ": " + skill.description.slice(0, 250)).join("\n");
+  const entries = [...selected].map(([name, skill]) => ({
+    name, description: skill.description.replace(/\s+/g, " ").slice(0, 250),
+  }));
+  const catalog = entries.map(({ name, description }) => name + ": " + description).join("\n");
+  const list = entries.length ? defineTool(
+    "read", "List available skills by page. Use nextOffset to continue.",
+    z.object({ offset: z.number().int().min(0).optional() }),
+    async ({ offset = 0 }) => ({
+      preview: "List skills",
+      execute: async () => {
+        const skills = entries.slice(offset, offset + 12);
+        const end = offset + skills.length;
+        return { skills, nextOffset: end < entries.length ? end : null };
+      },
+    }),
+  ) : undefined;
   const tool = selected.size ? defineTool(
     "read", "Load the contents of a listed skill.", z.object({ name: z.string().max(64) }),
     async ({ name }) => {
@@ -47,5 +62,5 @@ export async function discoverSkills(workspace: Workspace, userDir = join(homedi
       return { preview: "Load skill " + name, execute: () => skill.load() };
     },
   ) : undefined;
-  return { catalog, tool };
+  return { catalog, list, tool };
 }

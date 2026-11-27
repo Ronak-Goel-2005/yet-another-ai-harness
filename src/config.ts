@@ -13,8 +13,13 @@ const modelSchema = z.object({
 });
 const configSchema = z.object({
   defaultModel: z.string().optional(),
+  subagentModel: z.string().optional(),
   providers: z.record(z.string().min(1), providerSchema).default({}),
   models: z.record(z.string().regex(/^[^/]+\/.+$/), modelSchema).default({}),
+  commandSandbox: z.object({
+    image: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._:/@-]{0,199}$/),
+    writeWorkspace: z.boolean().default(false),
+  }).optional(),
   checks: z.record(z.string().min(1), z.string().min(1)).default({}),
   mcp: z.record(z.string().min(1), z.discriminatedUnion("type", [
     z.object({ type: z.literal("stdio"), command: z.string().min(1), args: z.array(z.string()).default([]), env: z.array(z.string()).default([]) }),
@@ -49,6 +54,9 @@ export async function loadConfig(env: NodeJS.ProcessEnv): Promise<Config> {
   }
   if (config.defaultModel && !Object.hasOwn(config.models, config.defaultModel)) {
     throw new Error("Default model profile is not configured: " + config.defaultModel);
+  }
+  if (config.subagentModel && !Object.hasOwn(config.models, config.subagentModel)) {
+    throw new Error("Sub-agent model profile is not configured: " + config.subagentModel);
   }
   return { ...config, home, providers };
 }

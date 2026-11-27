@@ -12,16 +12,27 @@ export async function runCommand(
   command: string, cwd: string, env: NodeJS.ProcessEnv, secrets: string[], signal: AbortSignal,
   timeout = 60_000,
 ): Promise<CommandResult> {
-  signal.throwIfAborted();
   const windows = process.platform === "win32";
-  const omit = new Set(secrets.map((name) => name.toUpperCase()));
-  const childEnv = Object.fromEntries(Object.entries(env).filter(([name]) => !omit.has(name.toUpperCase())));
   // A fresh PowerShell process otherwise reduces many native exit codes to 1.
   const winCommand = command + "\n$yahSuccess = $?\nif ($yahSuccess) { exit 0 }\nif ($LASTEXITCODE) { exit $LASTEXITCODE }\nexit 1";
-  const child = spawn(windows ? "powershell.exe" : "/bin/sh", windows
+  const args = windows
     ? ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(winCommand, "utf16le").toString("base64")]
-    : ["-c", command], {
-    cwd, env: childEnv, stdio: ["ignore", "pipe", "pipe"], detached: !windows, windowsHide: true,
+    : ["-c", command];
+  return runProcess(windows ? "powershell.exe" : "/bin/sh", args, cwd, commandEnvironment(env, secrets), signal, timeout);
+}
+
+export function commandEnvironment(env: NodeJS.ProcessEnv, secrets: string[]): NodeJS.ProcessEnv {
+  const omit = new Set(secrets.map((name) => name.toUpperCase()));
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !omit.has(name.toUpperCase())));
+}
+
+export async function runProcess(
+  program: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, signal: AbortSignal, timeout: number,
+): Promise<CommandResult> {
+  signal.throwIfAborted();
+  const windows = process.platform === "win32";
+  const child = spawn(program, args, {
+    cwd, env, stdio: ["ignore", "pipe", "pipe"], detached: !windows, windowsHide: true,
   });
   return await new Promise((resolve) => {
     let output = "";

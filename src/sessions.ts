@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import type { Message } from "./types.js";
 import type { Profile } from "./permissions.js";
+import type { CheckpointEdit, RecordedEdit } from "./tools/workspace.js";
 
 export type Session = { id: string; root: string; model: string | null; profile: Profile; created: string };
 
@@ -22,6 +23,50 @@ export class Sessions {
     this.db.exec("PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL");
     this.db.exec("CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, root TEXT NOT NULL, model TEXT, profile TEXT NOT NULL, created TEXT NOT NULL, pid INTEGER, summary TEXT, compacted_count INTEGER NOT NULL DEFAULT 0); CREATE TABLE IF NOT EXISTS messages (sequence INTEGER PRIMARY KEY, session TEXT NOT NULL REFERENCES sessions(id), body TEXT NOT NULL); CREATE INDEX IF NOT EXISTS messages_session ON messages(session, sequence);");
     this.db.exec("CREATE TABLE IF NOT EXISTS approvals (sequence INTEGER PRIMARY KEY, session TEXT NOT NULL REFERENCES sessions(id), tool TEXT NOT NULL, allowed INTEGER NOT NULL, created TEXT NOT NULL)");
+    this.db.exec("CREATE TABLE IF NOT EXISTS checkpoint_edits (sequence INTEGER PRIMARY KEY, session TEXT NOT NULL REFERENCES sessions(id), turn TEXT NOT NULL, body TEXT NOT NULL, applied INTEGER NOT NULL DEFAULT 0); CREATE INDEX IF NOT EXISTS checkpoint_session ON checkpoint_edits(session, sequence)");
+  }
+
+  recordEdit(session: string, turn: string, edit: CheckpointEdit): () => void {
+    const { lastInsertRowid } = this.db.prepare("INSERT INTO checkpoint_edits (session, turn, body) VALUES (?, ?, ?)")
+      .run(session, turn, JSON.stringify(edit));
+    return () => { this.db.prepare("UPDATE checkpoint_edits SET applied=1 WHERE sequence=?").run(lastInsertRowid); };
+  }
+
+  listCheckpoints(session: string): { turn: string; paths: string[] }[] {
+    return this.db.prepare(
+      "SELECT turn, json_group_array(DISTINCT json_extract(body, '$.path')) AS paths"
+      + " FROM checkpoint_edits WHERE session=? GROUP BY turn ORDER BY MAX(sequence) DESC LIMIT 20",
+    ).all(session).map((row) => ({ turn: String(row.turn), paths: JSON.parse(String(row.paths)) as string[] }));
+  }
+
+  checkpoint(session: string, turn?: string): { turn: string; edits: RecordedEdit[] } | undefined {
+    const selected = turn ?? this.db.prepare(
+      "SELECT turn FROM checkpoint_edits WHERE session=? ORDER BY sequence DESC LIMIT 1",
+    ).get(session)?.turn;
+    if (typeof selected !== "string") return undefined;
+    const rows = this.db.prepare("SELECT body, applied FROM checkpoint_edits WHERE session=? AND turn=? ORDER BY sequence")
+      .all(session, selected);
+    if (!rows.length) return undefined;
+    return { turn: selected, edits: rows.map((row) => ({
+      ...JSON.parse(String(row.body)) as CheckpointEdit, applied: row.applied === 1,
+    })) };
+  }
+
+  completeUndo(session: string, turn: string, paths: string[]): void {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      if (paths.length) {
+        this.append(session, {
+          role: "user", restoredPaths: paths,
+          text: "The user restored these files using /undo: " + paths.join(", ") + ". Check current contents before editing.",
+        });
+      }
+      this.db.prepare("DELETE FROM checkpoint_edits WHERE session=? AND turn=?").run(session, turn);
+      this.db.exec("COMMIT");
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
   }
 
   create(root: string, model?: string): Session {

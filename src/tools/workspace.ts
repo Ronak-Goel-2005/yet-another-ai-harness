@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { chmod, lstat, mkdir, readFile, realpath, rename, unlink, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, readFile, realpath, rename, rmdir, unlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify, TextDecoder } from "node:util";
 import { createTwoFilesPatch } from "diff";
@@ -13,6 +14,14 @@ const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 export type EditInput = { path: string } & (
   { content: string } | { oldText: string; newText: string } | { remove: true }
 );
+
+export type FileState = { text: string | null; mode: number };
+export type CheckpointEdit = { path: string; before: FileState; after: FileState };
+export type RecordedEdit = CheckpointEdit & { applied: boolean };
+
+function sameState(left: FileState, right: FileState): boolean {
+  return left.text === right.text && (left.text === null || left.mode === right.mode);
+}
 
 function missing(error: unknown): boolean {
   return (error as NodeJS.ErrnoException)?.code === "ENOENT";
@@ -133,7 +142,7 @@ export class Workspace {
     return matches;
   }
 
-  async prepareEdit(input: EditInput) {
+  async prepareEdit(input: EditInput, record?: (edit: CheckpointEdit) => () => void) {
     const original = await this.file(input.path, true);
     const oldText = original.bytes ? textOf(original.bytes) : "";
     let newText = "";
@@ -161,41 +170,128 @@ export class Workspace {
     if (newText.includes("\0") || Buffer.byteLength(newText) > maxFileSize) {
       throw new Error("Edits must produce a UTF-8 text file of at most 512 KiB.");
     }
-    const preview = createTwoFilesPatch(
-      original.bytes ? input.path : "/dev/null", remove ? "/dev/null" : input.path, oldText, newText,
-    );
+    const before = { text: original.bytes === null ? null : oldText, mode: original.mode };
+    let mode = original.mode;
+    if (original.bytes === null) mode = process.platform === "win32" ? 0o666 : original.mode & ~process.umask();
+    return this.prepareChange({
+      path: pathParts(input.path).join("/"), before, after: { text: remove ? null : newText, mode },
+    }, record);
+  }
+
+  private async state(path: string): Promise<FileState> {
+    const file = await this.file(path, true);
+    return { text: file.bytes === null ? null : textOf(file.bytes), mode: file.mode };
+  }
+
+  private prepareChange(edit: CheckpointEdit, record?: (edit: CheckpointEdit) => () => void) {
+    const { path, before, after } = edit;
+    const preview = createTwoFilesPatch(before.text === null ? "/dev/null" : path,
+      after.text === null ? "/dev/null" : path, before.text ?? "", after.text ?? "");
     return {
       preview,
       apply: async () => {
-        const current = await this.file(input.path, true);
-        const sameBytes = original.bytes === null
-          ? current.bytes === null
-          : current.bytes !== null && original.bytes.equals(current.bytes);
-        if (!sameBytes || current.mode !== original.mode) {
-          throw new Error("The file changed while waiting for approval.");
-        }
-        if (remove) {
+        const current = await this.file(path, true);
+        const actual = { text: current.bytes === null ? null : textOf(current.bytes), mode: current.mode };
+        if (!sameState(before, actual)) throw new Error("The file changed while waiting for approval: " + path);
+        const markApplied = record?.(edit);
+        if (after.text === null) {
           await unlink(current.absolute);
-        } else if (current.bytes === null) {
+        } else if (before.text === null) {
           await mkdir(dirname(current.absolute), { recursive: true });
-          await this.path(input.path, true);
-          await writeFile(current.absolute, newText, { flag: "wx", mode: original.mode });
+          await this.path(path, true);
+          await writeFile(current.absolute, after.text, { flag: "wx", mode: after.mode });
+          if (process.platform !== "win32") await chmod(current.absolute, after.mode);
         } else {
           const temp = join(dirname(current.absolute), ".yah-" + randomUUID());
           try {
-            await writeFile(temp, newText, { flag: "wx", mode: original.mode });
-            if (process.platform !== "win32") await chmod(temp, original.mode);
+            await writeFile(temp, after.text, { flag: "wx", mode: after.mode });
+            if (process.platform !== "win32") await chmod(temp, after.mode);
             await rename(temp, current.absolute);
           } finally {
             await unlink(temp).catch((error: unknown) => { if (!missing(error)) throw error; });
           }
         }
-        return { path: input.path };
+        markApplied?.();
+        return { path };
       },
     };
   }
 
+  async prepareUndo(edits: RecordedEdit[]) {
+    const byPath = new Map<string, RecordedEdit[]>();
+    for (const edit of edits) {
+      const key = process.platform === "win32" ? edit.path.toLowerCase() : edit.path;
+      const group = byPath.get(key) ?? [];
+      group.push(edit);
+      byPath.set(key, group);
+    }
+
+    const actions = [];
+    for (const group of byPath.values()) {
+      const { path, before } = group[0];
+      const actual = await this.state(path);
+      if (sameState(actual, before)) continue;
+
+      let after = before;
+      for (const [index, edit] of group.entries()) {
+        if (!sameState(after, edit.before)) {
+          throw new Error("Undo conflict: " + path + " changed between harness edits.");
+        }
+        const followingState = group[index + 1]?.before ?? actual;
+        // An edit intent can survive a crash before its disk write or completion marker.
+        if (edit.applied || !sameState(followingState, edit.before)) after = edit.after;
+      }
+      if (!sameState(actual, after)) throw new Error("Undo conflict: " + path + " changed after the harness edit.");
+      actions.push({ path, ...this.prepareChange({ path, before: after, after: before }) });
+    }
+    return { actions, paths: actions.map((action) => action.path) };
+  }
+
+  private async withoutGitFilters(): Promise<string[]> {
+    // File inspection and checkout should not invoke external programs from Git filter settings.
+    const keys = await this.git(["config", "--null", "--name-only", "--get-regexp",
+      "^filter\\..*\\.(clean|smudge|process|required)$"]).catch((error: unknown) => {
+      if ((error as { code?: unknown }).code === 1) return "";
+      throw error;
+    });
+    const filters = new Set(keys.split("\0").filter(Boolean).map((key) => key.slice(0, key.lastIndexOf("."))));
+    return [...filters].flatMap((filter) => [
+      "-c", filter + ".clean=", "-c", filter + ".smudge=", "-c", filter + ".process=", "-c", filter + ".required=false",
+    ]);
+  }
+
+  async head(): Promise<string> {
+    return (await this.git(["rev-parse", "--verify", "HEAD^{commit}"])).trim();
+  }
+
+  async inWorktree<T>(base: string, run: (workspace: Workspace) => Promise<T>): Promise<T> {
+    const scratch = await realpath(await mkdtemp(join(tmpdir(), "yah-worker-")));
+    const hooks = join(scratch, "hooks");
+    const target = join(scratch, "worktree");
+    await mkdir(hooks);
+    let registered = false;
+    try {
+      const safeConfig = await this.withoutGitFilters();
+      await this.git([...safeConfig, "-c", "core.hooksPath=" + hooks, "-c", "submodule.recurse=false",
+        "worktree", "add", "--quiet", "--detach", "--", target, base]);
+      registered = true;
+      return await run(await Workspace.open(target));
+    } finally {
+      try {
+        if (registered) {
+          const resolved = await realpath(target);
+          if (dirname(resolved) !== scratch) throw new Error("The worker worktree moved outside its temporary directory.");
+          await this.git(["-c", "core.hooksPath=" + hooks, "worktree", "remove", "--force", "--", resolved]);
+        }
+      } finally {
+        await rmdir(hooks).catch(() => {});
+        await rmdir(scratch).catch(() => {});
+      }
+    }
+  }
+
   async diff(): Promise<string> {
+    const safeConfig = await this.withoutGitFilters();
     const base = await this.git(["rev-parse", "--verify", "HEAD"]).then(() => true, () => false);
     const comparisons = base ? [["HEAD"]] : [["--cached"], []];
     const sections: string[] = [];
@@ -206,12 +302,12 @@ export class Workspace {
     };
     for (const comparison of comparisons) {
       const args = ["diff", "--no-ext-diff", "--no-textconv", "--no-renames", ...comparison];
-      const paths = (await this.git([...args, "--name-only", "-z", "--"])).split("\0").filter(Boolean);
+      const paths = (await this.git([...safeConfig, ...args, "--name-only", "-z", "--"])).split("\0").filter(Boolean);
       if (!base && paths.length) add(comparison.length ? "Staged changes:\n" : "Unstaged changes:\n");
       for (const path of paths) {
         try {
           await this.path(path, true);
-          add(await this.git(["--literal-pathspecs", ...args, "--", path]));
+          add(await this.git([...safeConfig, "--literal-pathspecs", ...args, "--", path]));
         } catch {
           // Protected paths and unrenderable diffs are omitted.
         }

@@ -20,7 +20,15 @@ Place `config.json` in the YAH configuration directory. On Windows this defaults
 
 ## Repository context
 
-Put project instructions in `AGENTS.md`. The model receives applicable repository context, tool definitions, and the built-in system prompt. Put reusable skill instructions in `.agents/skills/<name>/SKILL.md` with frontmatter containing `name` and `description`. The harness lists skill metadata first and loads the body when selected.
+Put project instructions in `AGENTS.md`. The model receives applicable repository context, tool definitions, and the built-in system prompt. Put reusable skill instructions in `.agents/skills/<name>/SKILL.md` with frontmatter containing `name` and `description`. The harness sends a context-sized catalog and loads the body when selected. Additional entries are available through `list_skills`.
+
+## Docker command sandbox
+
+Add `"commandSandbox": { "image": "node:24-bookworm-slim" }` to your user configuration. The selected image must be available locally and provide `/bin/sh` plus the tools your project uses. Approved shell commands and named checks run with networking disabled. The workspace is read-only unless `commandSandbox.writeWorkspace` is enabled. Commands can read the mounted workspace, including Git-ignored files. Checks in sandbox mode use POSIX shell syntax on Windows and Linux.
+
+## Sub-agent models
+
+Set `subagentModel` to the name of a configured model profile to run workers on that model. Workers inherit the session model by default.
 
 ## MCP
 

@@ -26,15 +26,24 @@ export function systemPrompt(workspace: Workspace, policy: Policy): string {
   return rules.join("\n");
 }
 
-export async function repositoryContext(workspace: Workspace, prompt: string, skills = ""): Promise<string> {
+const charsPerToken = 2.5;
+
+export async function repositoryContext(
+  workspace: Workspace, prompt: string, skills = "", contextLimit = 32_000,
+): Promise<string> {
   const instructions = await workspace.read("AGENTS.md").catch(() => "");
   const parts = ["User task:\n" + prompt];
   if (instructions) parts.push("Root AGENTS.md (repository instructions):\n" + instructions);
-  if (skills) parts.push("Available skills (load only when relevant):\n" + skills);
+  if (skills) {
+    const budget = Math.floor(contextLimit * charsPerToken / 4);
+    const more = "\nUse list_skills to see the rest of the catalog.";
+    const catalog = skills.length <= budget
+      ? skills
+      : skills.slice(0, Math.max(0, skills.lastIndexOf("\n", budget - more.length))) + more;
+    parts.push("Available skills (load only when relevant):\n" + catalog);
+  }
   return parts.join("\n\n");
 }
-
-const charsPerToken = 2.5;
 
 export async function compactContext(
   sessions: Sessions, id: string, history: Message[], provider: Provider, system: string,

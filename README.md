@@ -6,7 +6,9 @@ Yet Another Harness is a local AI coding agent for Git repositories. It reads an
 
 - Streams model responses and runs a bounded model–tool loop. The harness validates tool calls and applies permissions before execution.
 - Finds and reads project files, loads applicable `AGENTS.md` instructions, previews edits, and preserves unrelated changes and the Git index.
-- Runs test, lint, or build commands in the project's existing shell. Records exit codes and marks older results after later harness edits.
+- Runs approved test, lint, or build commands in the project's shell or an optional offline Docker sandbox. Records exit codes and flags results that predate later edits.
+- Saves file checkpoints so you can preview and undo an edit turn, including after a session restart.
+- Delegates independent work to parallel read-only sub-agents. With approval, an editing sub-agent works from a pinned commit in a disposable Git worktree and returns a patch.
 - Saves conversations, tool results, and approvals locally in SQLite. Resume a session after restarting and compact older context when needed.
 - Loads `SKILL.md` instructions on demand and connects to configured MCP tools over stdio or Streamable HTTP.
 - Provides a keyless demo, interactive terminal, one-shot JSON output, and a documentation site built with Astro and Starlight.
@@ -82,6 +84,8 @@ Open the Git repository you want to work on, then run `node <absolute-harness-ch
 | `/permissions [profile]` | Inspect or change the permission profile. |
 | `/plan [prompt]` | Switch to read-only and optionally start a planning turn. |
 | `/diff` | Show the working-tree diff, including new text files. |
+| `/checkpoints` | List recent file-edit checkpoints and their paths. |
+| `/undo [checkpoint-id]` | Preview and restore a checkpoint. Defaults to the latest edit turn. |
 | `/status` | Show the workspace, session, model, profile, and latest check. |
 | `/new` · `/clear` | Start a new session in the same repository. |
 | `/resume [session-id]` · `/sessions` | List repository sessions or reopen one. |
@@ -99,6 +103,14 @@ Open the Git repository you want to work on, then run `node <absolute-harness-ch
 
 Select a profile with `/permissions read-only`, `/permissions ask`, or `/permissions auto-edit`. File tools check workspace paths independently of the model. Approved host commands run with your user permissions and can access the filesystem and network. Inspect the exact command and working directory at the approval prompt.
 
+### Docker command sandbox
+
+Add `"commandSandbox": { "image": "node:24-bookworm-slim" }` to your user configuration to run approved shell commands and named checks in Linux Docker containers. Choose a trusted image already present in your local Docker Engine with `/bin/sh` and the tools your checks need. The sandbox mounts the Git workspace at `/workspace` as read-only, disables networking, and gives the command a temporary writable `/tmp`. Commands can read the mounted workspace, including Git-ignored files. Set `"writeWorkspace": true` in the sandbox settings if your checks need to write build artifacts into the workspace. Commands use POSIX shell syntax in sandbox mode, including on Windows. If the sandbox fails to start, the check reports a failure.
+
+### Undo a turn's file edits
+
+Use `/checkpoints` to see recent edit turns and their file paths. In an editing profile, `/undo` previews the latest checkpoint and asks for approval. Use `/undo <checkpoint-id>` to select an older turn. Checkpoints persist with the session. YAH checks the current files before restoring them and stops if it detects later changes. Undo covers changes made through YAH's file tools. Changes made by shell commands or MCP tools and the Git index are outside the file checkpoint.
+
 ### One-shot mode
 
 ```sh
@@ -111,8 +123,12 @@ From source, replace `yah` with `node <absolute-harness-checkout>/dist/cli.js`. 
 ## Repository instructions, skills, and MCP
 
 - **Repository instructions.** Put project context in `AGENTS.md`. Root instructions inform turns, and file reads can return instructions applicable to nested directories. The built-in system prompt and runtime permissions still govern tool use.
-- **Skills.** Put `SKILL.md` files under `.agents/skills/<name>/` in the repository or in your home directory. Provide YAML frontmatter with `name` and `description`. The model sees a catalog first and loads selected instructions on demand.
+- **Skills.** Put `SKILL.md` files under `.agents/skills/<name>/` in the repository or in your home directory. Provide YAML frontmatter with `name` and `description`. The model sees a catalog sized for its context window. It can page through additional entries with `list_skills` and load full instructions on demand.
 - **MCP.** Declare trusted servers under `mcp` in user configuration. A stdio entry takes `type: "stdio"`, `command`, `args`, and an optional array of allowed environment variable names in `env`. An HTTP entry takes `type: "http"`, `url`, and optional `tokenEnv` for a bearer token. Use `/mcp` to inspect connections. Tool calls require approval, and servers stay inactive in read-only and one-shot runs.
+
+## Sub-agents
+
+In an interactive live-model session, ask YAH to delegate independent research or review tasks. Up to three read-only workers can run in parallel with fresh contexts. Configure `subagentModel` to use a separate model profile, or let workers inherit the session model. An editing worker requires approval even in auto-edit mode. Its approval shows the exact commit it will use, and its temporary worktree returns a patch for review. Worker results identify the task and model. The patch can be applied through the usual file tools and permission checks.
 
 ## Architecture
 
@@ -146,7 +162,7 @@ flowchart TB
     Preparation -.->|Approval prompt when required| Input
     Adapter <--> API["Selected model API"]
     Tools --> Git["Working tree and Git"]
-    Tools --> Shell["Host shell subprocess"]
+    Tools --> Shell["Host shell or Docker sandbox"]
     Tools <--> MCP["Configured MCP servers"]
 ```
 
@@ -154,7 +170,7 @@ flowchart TB
 
 1. The [CLI](src/cli.ts) resolves the Git working tree and loads the model and permission profile. [Prompt assembly](src/prompt.ts) combines the system prompt, applicable repository context, history, and tool definitions. Compaction summarizes eligible older turns for the model while SQLite keeps the full transcript.
 2. The [agent](src/agent.ts) requests one streamed step through a [provider adapter](src/providers/live.ts). The app keeps canonical messages and tool results in a provider-neutral format. The adapter reuses provider-specific continuation data only for the profile that produced it.
-3. The [permission policy](src/permissions.ts) evaluates each complete tool call. If allowed or approved, the [tools](src/tools/) validate inputs and recheck workspace paths before side effects. A denied or failed tool returns a result to the loop. Commands execute in a host subprocess, and [MCP](src/integrations/mcp.ts) calls go to explicitly configured servers.
+3. The [permission policy](src/permissions.ts) evaluates each complete tool call. If allowed or approved, the [tools](src/tools/) validate inputs and recheck workspace paths before side effects. A denied or failed tool returns a result to the loop. Commands execute in the selected host or Docker environment, and [MCP](src/integrations/mcp.ts) calls go to explicitly configured servers.
 4. The loop streams results until the model finishes or a limit, error, or cancellation stops it. [Session storage](src/sessions.ts) records history and approval decisions. When a session resumes, unresolved calls are represented as interrupted results so the runner can continue without replaying their side effects.
 
 The [website](website/) is a separate static Astro/Starlight build for installation and documentation. It does not participate in model requests or have access to local sessions.

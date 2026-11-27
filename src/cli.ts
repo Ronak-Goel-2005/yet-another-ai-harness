@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { randomUUID } from "node:crypto";
 import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import type { Readable, Writable } from "node:stream";
@@ -11,6 +12,7 @@ import type { Config } from "./config.js";
 import { demoProvider, makeDemo } from "./demo/fixture.js";
 import { McpConnections } from "./integrations/mcp.js";
 import { discoverSkills } from "./integrations/skills.js";
+import { subagentTools } from "./integrations/subagents.js";
 import { profiles } from "./permissions.js";
 import type { Policy, Profile } from "./permissions.js";
 import { compactContext, repositoryContext, systemPrompt } from "./prompt.js";
@@ -20,6 +22,7 @@ import type { Session } from "./sessions.js";
 import { Terminal, safeTerminal } from "./terminal.js";
 import { localTools } from "./tools/index.js";
 import type { CommandResult } from "./tools/command.js";
+import { sandboxLabel } from "./tools/sandbox.js";
 import { Workspace } from "./tools/workspace.js";
 import { errorText } from "./types.js";
 import type { Message, Tools } from "./types.js";
@@ -45,7 +48,8 @@ function isEdit(message: Message): message is Extract<Message, { role: "tool" }>
 type RecordedCheck = CommandResult & { command?: string; directory?: string; historical: boolean };
 
 function checks(messages: Message[]): RecordedCheck[] {
-  const lastEdit = messages.findLastIndex(isEdit);
+  const lastEdit = messages.findLastIndex((message) => isEdit(message)
+    || (message.role === "user" && Boolean(message.restoredPaths?.length)));
   return messages.flatMap((message, index) => {
     if (message.role !== "tool" || !message.result.ok || !["run_command", "run_check"].includes(message.name)) return [];
     return [{ ...message.result.value as CommandResult, historical: index < lastEdit }];
@@ -67,27 +71,37 @@ async function execute(
   runtime: Runtime, session: Session, prompt: string, policy: Policy, signal: AbortSignal,
   options: { terminal?: Terminal; mcp?: McpConnections } = {},
 ) {
-  const provider = providerFor(runtime, session.model);
   const { workspace, sessions } = runtime;
-  const history = sessions.history(session.id);
-  const start = history.length;
-  const system = systemPrompt(workspace, policy);
-  const skills = await discoverSkills(workspace);
-  const allowedChecks = policy.profile === "one-shot" ? policy.checks : undefined;
-  const tools: Tools = localTools(workspace, runtime.config, runtime.env, allowedChecks);
-  if (skills.tool) tools.load_skill = skills.tool;
-  if (options.mcp && policy.profile !== "read-only" && policy.profile !== "one-shot") {
-    Object.assign(tools, await options.mcp.tools(signal));
-  }
-  const { terminal } = options;
-  let streaming = false;
   sessions.begin(session.id);
   try {
+    const provider = providerFor(runtime, session.model);
+    const contextLimit = session.model === scripted ? 32_000 : runtime.config.models[session.model!].contextLimit;
+    const history = sessions.history(session.id);
+    const start = history.length;
+    const sandbox = runtime.config.commandSandbox;
+    const system = systemPrompt(workspace, policy) + (sandbox
+      ? "\nShell commands and named checks use a Linux Docker sandbox. Write commands for /bin/sh." : "");
+    const skills = await discoverSkills(workspace);
+    const allowedChecks = policy.profile === "one-shot" ? policy.checks : undefined;
+    const turnId = randomUUID();
+    const tools: Tools = localTools(workspace, runtime.config, runtime.env, allowedChecks,
+      (edit) => sessions.recordEdit(session.id, turnId, edit));
+    if (options.terminal && session.model !== scripted) {
+      const workerProfile = runtime.config.subagentModel ?? session.model!;
+      const workerProvider = () => workerProfile === session.model ? provider : providerFor(runtime, workerProfile);
+      Object.assign(tools, subagentTools(workspace, runtime.config, runtime.env, workerProfile, workerProvider));
+    }
+    if (skills.tool) tools.load_skill = skills.tool;
+    if (skills.list) tools.list_skills = skills.list;
+    if (options.mcp && policy.profile !== "read-only" && policy.profile !== "one-shot") {
+      Object.assign(tools, await options.mcp.tools(signal));
+    }
+    const { terminal } = options;
+    let streaming = false;
     const turn = await runTurn({
       provider, system, history, tools, policy, signal,
-      prompt: await repositoryContext(workspace, prompt, skills.catalog),
-      modelContext: (messages, abort) => compactContext(sessions, session.id, messages, provider, system,
-        session.model === scripted ? 32_000 : runtime.config.models[session.model!].contextLimit, abort),
+      prompt: await repositoryContext(workspace, prompt, skills.catalog, contextLimit),
+      modelContext: (messages, abort) => compactContext(sessions, session.id, messages, provider, system, contextLimit, abort),
       onText: (delta) => {
         if (!streaming) terminal?.write("\n");
         streaming = true;
@@ -140,6 +154,42 @@ async function interactive(runtime: Runtime, io: IO, model?: string): Promise<nu
       active = undefined;
     }
   };
+  const undo = async (turn?: string) => {
+    if (session.profile === "read-only") throw new Error("Undo requires an editing permission profile.");
+    sessions.begin(session.id);
+    active = new AbortController();
+    try {
+      const checkpoint = sessions.checkpoint(session.id, turn);
+      if (!checkpoint) {
+        terminal.write(turn ? "Checkpoint was not found in this session.\n" : "No file-edit checkpoint in this session.\n");
+        return;
+      }
+      const { actions, paths } = await workspace.prepareUndo(checkpoint.edits);
+      if (paths.length) {
+        terminal.write("Undo " + paths.length + (paths.length === 1 ? " file:\n" : " files:\n") + paths.join("\n") + "\n");
+        const preview = actions.map((action) => action.preview).join("\n");
+        terminal.write(preview.slice(0, 80_000) + (preview.length > 80_000 ? "\n[preview truncated]\n" : "\n"));
+        const reply = await terminal.read("Approve undo? [y/N] ", active.signal);
+        const approved = /^y(es)?$/i.test(reply?.trim() ?? "");
+        sessions.recordApproval(session.id, "undo", approved);
+        if (!approved || active.signal.aborted) return;
+        // Recheck every path after approval, including files later in the checkpoint.
+        const current = await workspace.prepareUndo(checkpoint.edits);
+        if (current.paths.join("\0") !== paths.join("\0")) {
+          throw new Error("The undo preview changed. Run /undo again to review it.");
+        }
+        for (const action of current.actions) {
+          active.signal.throwIfAborted();
+          await action.apply();
+        }
+      }
+      sessions.completeUndo(session.id, checkpoint.turn, paths);
+      terminal.write("Restored " + paths.length + (paths.length === 1 ? " file.\n" : " files.\n"));
+    } finally {
+      active = undefined;
+      sessions.end(session.id);
+    }
+  };
   try {
     for (;;) {
       const line = (await terminal.read("yah> "))?.trim();
@@ -188,6 +238,8 @@ async function interactive(runtime: Runtime, io: IO, model?: string): Promise<nu
             const tokenUsage = history.flatMap((message) => message.role === "assistant" && message.usage ? [message.usage] : []);
             terminal.write("Workspace: " + workspace.root + "\nSession: " + session.id + "\nModel: "
               + (session.model ?? "none") + "\nPermissions: " + session.profile + "\n");
+            const sandbox = runtime.config.commandSandbox;
+            if (sandbox) terminal.write("Sandbox: " + sandboxLabel(sandbox) + "\n");
             if (latest) terminal.write("Last recorded " + checkLabel(latest).toLowerCase()
               + (latest.historical ? " (before later edits)" : "") + "\n");
             if (tokenUsage.some((usage) => usage.input !== undefined || usage.output !== undefined)) {
@@ -217,12 +269,17 @@ async function interactive(runtime: Runtime, io: IO, model?: string): Promise<nu
             }
             break;
           case "compact": {
-            const provider = providerFor(runtime, session.model);
-            await compactContext(sessions, session.id, sessions.history(session.id), provider,
-              systemPrompt(workspace, { profile: session.profile }),
-              session.model === scripted ? 32_000 : runtime.config.models[session.model!].contextLimit,
-              AbortSignal.timeout(60_000), true);
-            terminal.write("Context reviewed for compaction. The full transcript is retained.\n");
+            sessions.begin(session.id);
+            try {
+              const provider = providerFor(runtime, session.model);
+              await compactContext(sessions, session.id, sessions.history(session.id), provider,
+                systemPrompt(workspace, { profile: session.profile }),
+                session.model === scripted ? 32_000 : runtime.config.models[session.model!].contextLimit,
+                AbortSignal.timeout(60_000), true);
+              terminal.write("Context reviewed for compaction. The full transcript is retained.\n");
+            } finally {
+              sessions.end(session.id);
+            }
             break;
           }
           case "diff": {
@@ -231,6 +288,15 @@ async function interactive(runtime: Runtime, io: IO, model?: string): Promise<nu
             terminal.write(await workspace.diff() + "\n");
             break;
           }
+          case "checkpoints": {
+            const checkpoints = sessions.listCheckpoints(session.id);
+            terminal.write(checkpoints.length ? checkpoints.map(({ turn, paths }) => turn + "  " + paths.join(", ")).join("\n") + "\n"
+              : "No file-edit checkpoint in this session.\n");
+            break;
+          }
+          case "undo":
+            await undo(argument || undefined);
+            break;
           case "mcp":
             terminal.write(mcp.status() + "\n");
             break;

@@ -8,6 +8,8 @@ export const commands = {
   resume: { aliases: ["sessions"], usage: "/resume [session-id]", description: "List or reopen saved sessions." },
   compact: { aliases: [], usage: "/compact", description: "Summarize older context." },
   diff: { aliases: [], usage: "/diff", description: "Show the working-tree diff." },
+  checkpoints: { aliases: [], usage: "/checkpoints", description: "List the session's file-edit checkpoints." },
+  undo: { aliases: [], usage: "/undo [checkpoint-id]", description: "Preview and restore a file-edit checkpoint." },
   mcp: { aliases: ["mcps"], usage: "/mcp", description: "Show configured MCP servers." },
   quit: { aliases: ["exit"], usage: "/quit", description: "Exit the CLI." },
 } as const;
