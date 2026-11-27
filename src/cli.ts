@@ -73,7 +73,8 @@ async function execute(
   const start = history.length;
   const system = systemPrompt(workspace, policy);
   const skills = await discoverSkills(workspace);
-  const tools: Tools = localTools(workspace, runtime.config, runtime.env);
+  const allowedChecks = policy.profile === "one-shot" ? policy.checks : undefined;
+  const tools: Tools = localTools(workspace, runtime.config, runtime.env, allowedChecks);
   if (skills.tool) tools.load_skill = skills.tool;
   if (options.mcp && policy.profile !== "read-only" && policy.profile !== "one-shot") {
     Object.assign(tools, await options.mcp.tools(signal));

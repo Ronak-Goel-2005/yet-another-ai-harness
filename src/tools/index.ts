@@ -34,9 +34,12 @@ export async function directoryInstructions(workspace: Workspace, target: string
   return instructions;
 }
 
-export function localTools(workspace: Workspace, config: Config, env: NodeJS.ProcessEnv): Tools {
+export function localTools(
+  workspace: Workspace, config: Config, env: NodeJS.ProcessEnv, allowedChecks?: ReadonlySet<string>,
+): Tools {
   const path = z.string().min(1).max(512);
   const text = z.string().max(512_000);
+  const checkNames = Object.keys(config.checks).filter((name) => !allowedChecks || allowedChecks.has(name));
   const read = <T>(description: string, schema: z.ZodType<T>, run: (input: T) => Promise<unknown>) =>
     defineTool("read", description, schema, async (input) => ({
       preview: description,
@@ -76,9 +79,9 @@ export function localTools(workspace: Workspace, config: Config, env: NodeJS.Pro
       if (!(await lstat(cwd)).isDirectory()) throw new Error("Command directory must be inside the workspace.");
       return command(shell, cwd);
     }),
-    ...(Object.keys(config.checks).length ? {
-      run_check: defineTool("check", "Run a named project check from user settings. Available: " + Object.keys(config.checks).join(", "),
-        z.object({ name: z.string() }), async ({ name }) => {
+    ...(checkNames.length ? {
+      run_check: defineTool("check", "Run a named project check from user settings. Available: " + checkNames.join(", "),
+        z.object({ name: allowedChecks ? z.enum(checkNames) : z.string() }), async ({ name }) => {
           if (!Object.hasOwn(config.checks, name)) throw new Error("Unknown named check.");
           return command(config.checks[name], workspace.root);
         }),
