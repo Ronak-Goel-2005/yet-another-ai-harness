@@ -34,7 +34,9 @@ async function fixture(settings: Partial<Pick<Config, "checks" | "mcp" | "comman
   return { cwd, home };
 }
 
-async function invoke({ cwd, home }: Awaited<ReturnType<typeof fixture>>, args: string[], commands = "") {
+async function invoke(
+  { cwd, home }: Awaited<ReturnType<typeof fixture>>, args: string[], commands = "", env = process.env,
+) {
   const input = new PassThrough();
   const output = new PassThrough();
   const error = new PassThrough();
@@ -43,7 +45,7 @@ async function invoke({ cwd, home }: Awaited<ReturnType<typeof fixture>>, args: 
   output.on("data", (chunk) => { stdout += String(chunk); });
   error.on("data", (chunk) => { stderr += String(chunk); });
   input.end(commands);
-  const exit = await main(args, { input, output, error, cwd, env: { ...process.env, YAH_HOME: home } });
+  const exit = await main(args, { input, output, error, cwd, env: { ...env, YAH_HOME: home } });
   return { exit, stdout, stderr };
 }
 
@@ -257,9 +259,14 @@ test("a configured Docker sandbox previews isolation and never falls back to hos
     .mockResolvedValueOnce({ text: "Done.", calls: [] });
   vi.mocked(liveProvider).mockReturnValue({ step });
 
-  const run = await invoke(workspace, [], "Run a check.\ny\n/quit\n");
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toUpperCase() !== "PATH"));
+  // Keep the Windows host shell available while excluding Docker from the tool environment.
+  env.PATH = process.platform === "win32"
+    ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0") : "";
+  const run = await invoke(workspace, [], "Run a check.\ny\n/quit\n", env);
   expect(run.stdout).toContain("Sandbox: Docker (yah-test-image-absent:0, network disabled, workspace read-only)");
   expect(run.stdout).toContain("Check failed");
+  expect(run.stdout).toContain("Docker sandbox requires Docker on PATH outside the workspace.");
   await expect(readFile(join(workspace.cwd, "host-marker.txt"))).rejects.toMatchObject({ code: "ENOENT" });
 }, 15_000);
 

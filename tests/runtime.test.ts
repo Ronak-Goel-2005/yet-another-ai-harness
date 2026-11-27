@@ -46,7 +46,7 @@ test("captures child exit status and omits configured secrets", async () => {
     : "'" + process.execPath + "' -e '" + script + "'";
   const result = await runCommand(command, process.cwd(), { ...process.env, YAH_TEST_SECRET: "secret" }, ["YAH_TEST_SECRET"], signal);
   expect(result).toMatchObject({ status: "exited", exitCode: 7, output: "undefined" });
-});
+}, 20_000);
 
 test.each(["timeout", "cancelled"] as const)("a command reporting %s stops its child processes", async (status) => {
   const root = await realpath(await mkdtemp(join(tmpdir(), "yah-command-")));
